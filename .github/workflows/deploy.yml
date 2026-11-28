@@ -6,7 +6,7 @@ name: Release and Deploy MyDelhiKitchen
 # ============================================================
 
 on:
-  # Automatically create and deploy a release on pushes to main.
+  # Automatically deploy when code is pushed to main.
   push:
     branches:
       - main
@@ -41,20 +41,22 @@ env:
   DOTNET_VERSION: '10.0.x'
   TARGET_FRAMEWORK: net10.0
   RUNTIME: linux-x64
+  PROJECT_FILE: EcommerceStore.csproj
   APP_PATH: /var/www/mydelhikitchen.com
   SERVICE_NAME: mydelhikitchen.service
   WEBSITE_URL: https://mydelhikitchen.com
   KESTREL_URL: http://localhost:5000
+  BACKUP_SCRIPT: /usr/local/bin/backup-postgresql.sh
 
 jobs:
   release-and-deploy:
     name: Release and Deploy to Linode
     runs-on: ubuntu-latest
 
-    # Only allow production releases from main.
+    # Only allow production deployments from main.
     if: github.ref == 'refs/heads/main'
 
-    timeout-minutes: 30
+    timeout-minutes: 45
 
     steps:
 
@@ -75,6 +77,7 @@ jobs:
       - name: Configure Git
         run: |
           git config user.name "github-actions[bot]"
+
           git config user.email \
             "41898282+github-actions[bot]@users.noreply.github.com"
 
@@ -92,6 +95,7 @@ jobs:
         run: |
           # Find the highest version from existing tags
           # and release branches.
+
           LATEST_VERSION=$(
             {
               git tag --list 'v*' | sed 's/^v//'
@@ -132,7 +136,7 @@ jobs:
                 ;;
 
               *)
-                echo "Invalid version type"
+                echo "ERROR: Invalid version type."
                 exit 1
                 ;;
 
@@ -142,12 +146,11 @@ jobs:
 
           fi
 
-          # Generate release and build information.
+          # Generate release and build metadata.
           RELEASE_BRANCH="release/$VERSION"
           RELEASE_TAG="v$VERSION"
           BUILD_NUMBER="$GITHUB_RUN_NUMBER"
           SHORT_SHA="${GITHUB_SHA:0:7}"
-
           BUILD_DATE=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
 
           # Expose metadata to subsequent workflow steps.
@@ -173,8 +176,7 @@ jobs:
         env:
           RELEASE_BRANCH: ${{ steps.version.outputs.branch }}
         run: |
-          # Create the release branch from the exact commit
-          # that triggered this workflow.
+          # Create the branch from the exact triggering commit.
           git checkout -b "$RELEASE_BRANCH" "$GITHUB_SHA"
 
           # Push the release branch to GitHub.
@@ -192,23 +194,63 @@ jobs:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
       # ======================================================
-      # STEP 6: RESTORE DEPENDENCIES
+      # STEP 6: VERIFY SDK AND PROJECT FILE
+      # ======================================================
+
+      - name: Verify .NET SDK and project
+        run: |
+          echo "Installed .NET SDKs:"
+          dotnet --list-sdks
+
+          echo "Selected .NET SDK:"
+          dotnet --version
+
+          # Ensure .NET 10 is selected instead of .NET 11.
+          SDK_VERSION=$(dotnet --version)
+
+          if [[ "$SDK_VERSION" != 10.* ]]; then
+            echo "ERROR: Expected .NET 10 SDK."
+            echo "Ensure global.json exists in the repository root."
+            exit 1
+          fi
+
+          # Ensure the individual project file exists.
+          if [ ! -f "$PROJECT_FILE" ]; then
+            echo "ERROR: Project file not found: $PROJECT_FILE"
+
+            echo "Available project files:"
+            find . -name "*.csproj"
+
+            exit 1
+          fi
+
+          echo "SDK and project validation successful."
+
+      # ======================================================
+      # STEP 7: RESTORE PROJECT DEPENDENCIES
       # ======================================================
 
       - name: Restore dependencies
         run: |
-          dotnet restore \
-            -r "$RUNTIME"
+          # Restore the individual project instead of the
+          # solution to avoid RuntimeIdentifier errors.
+
+          dotnet restore "$PROJECT_FILE" \
+            -r "$RUNTIME" \
+            -p:SelfContained=false
 
       # ======================================================
-      # STEP 7: BUILD APPLICATION
+      # STEP 8: BUILD APPLICATION
       # ======================================================
 
       - name: Build application
         env:
           RELEASE_VERSION: ${{ steps.version.outputs.version }}
         run: |
-          dotnet build \
+          # Explicitly build the MVC project, not the solution.
+          # This resolves the NETSDK1134 error.
+
+          dotnet build "$PROJECT_FILE" \
             -c Release \
             -f "$TARGET_FRAMEWORK" \
             -r "$RUNTIME" \
@@ -216,8 +258,10 @@ jobs:
             --self-contained false \
             -p:Version="$RELEASE_VERSION"
 
+          echo "Application built successfully."
+
       # ======================================================
-      # STEP 8: PUBLISH APPLICATION
+      # STEP 9: PUBLISH APPLICATION
       # ======================================================
 
       - name: Publish application
@@ -228,13 +272,15 @@ jobs:
           SHORT_SHA: ${{ steps.version.outputs.short_sha }}
           BUILD_DATE: ${{ steps.version.outputs.build_date }}
         run: |
-          # Publish outside the source directory to avoid
-          # accidentally including previous publish outputs.
+          # Publish the individual MVC project.
           #
-          # Pass release metadata to the .NET project so
-          # the website footer can display build information.
+          # Target framework: .NET 10
+          # Runtime: Linux x64
+          # Deployment mode: Framework-dependent
+          #
+          # Pass metadata for the website footer.
 
-          dotnet publish \
+          dotnet publish "$PROJECT_FILE" \
             -c Release \
             -f "$TARGET_FRAMEWORK" \
             -r "$RUNTIME" \
@@ -253,7 +299,7 @@ jobs:
           echo "Application published successfully."
 
       # ======================================================
-      # STEP 9: VALIDATE PUBLISHED FILES
+      # STEP 10: VALIDATE PUBLISHED FILES
       # ======================================================
 
       - name: Validate published files
@@ -261,13 +307,16 @@ jobs:
           # Ensure the main application DLL exists.
           test -f "$RUNNER_TEMP/publish/EcommerceStore.dll"
 
-          # Display the total deployment size.
+          # Ensure runtime configuration exists.
+          test -f "$RUNNER_TEMP/publish/EcommerceStore.runtimeconfig.json"
+
+          # Display the deployment package size.
           du -sh "$RUNNER_TEMP/publish"
 
           echo "Published application validated."
 
       # ======================================================
-      # STEP 10: CONFIGURE SECURE SSH AUTHENTICATION
+      # STEP 11: CONFIGURE SECURE SSH AUTHENTICATION
       # ======================================================
 
       - name: Configure SSH
@@ -291,7 +340,7 @@ jobs:
 
           chmod 644 ~/.ssh/known_hosts
 
-          # Require host verification and non-interactive login.
+          # Enforce secure, non-interactive SSH connections.
           cat > ~/.ssh/config <<'EOF'
           Host *
               StrictHostKeyChecking yes
@@ -304,7 +353,7 @@ jobs:
           chmod 600 ~/.ssh/config
 
       # ======================================================
-      # STEP 11: TEST LINODE CONNECTIVITY
+      # STEP 12: TEST LINODE CONNECTIVITY
       # ======================================================
 
       - name: Test SSH connection
@@ -313,15 +362,32 @@ jobs:
           DEPLOY_USER: ${{ secrets.LINODE_USER }}
         run: |
           ssh "$DEPLOY_USER@$HOST" "
+            set -e
+
             echo 'Connected to Linode successfully'
+
             whoami
+
+            echo 'Server architecture:'
             uname -m
+
+            test \"\$(uname -m)\" = x86_64
+
+            echo 'Installed .NET runtimes:'
             dotnet --list-runtimes
+
+            dotnet --list-runtimes \
+              | grep -q '^Microsoft.AspNetCore.App 10\.'
+
+            echo 'Checking deployment directory permissions:'
             test -w '$APP_PATH'
+
+            echo 'Checking backup script:'
+            test -x '$BACKUP_SCRIPT'
           "
 
       # ======================================================
-      # STEP 12: PREVIEW DEPLOYMENT
+      # STEP 13: PREVIEW DEPLOYMENT
       # ======================================================
 
       - name: Preview deployment
@@ -329,21 +395,40 @@ jobs:
           HOST: ${{ secrets.LINODE_HOST }}
           DEPLOY_USER: ${{ secrets.LINODE_USER }}
         run: |
-          # Dry run: preview changes without modifying Linode.
+          # Dry run: preview deployment without modifying files.
           #
-          # Protect uploaded product images and
-          # production-specific application settings.
+          # Protect uploaded images and production settings.
 
           rsync -rvzn \
             --delete \
             --itemize-changes \
+            --rsync-path='umask 002 && rsync' \
             --exclude='/wwwroot/images/' \
             --exclude='/appsettings.Production.json' \
             "$RUNNER_TEMP/publish/" \
             "$DEPLOY_USER@$HOST:$APP_PATH/"
 
       # ======================================================
-      # STEP 13: DEPLOY APPLICATION TO LINODE
+      # STEP 14: BACKUP POSTGRESQL DATABASE
+      # ======================================================
+
+      - name: Backup PostgreSQL database
+        env:
+          HOST: ${{ secrets.LINODE_HOST }}
+          DEPLOY_USER: ${{ secrets.LINODE_USER }}
+        run: |
+          echo "Starting pre-deployment database backup..."
+
+          # Execute the existing PostgreSQL backup script.
+          # Abort deployment if the backup fails.
+
+          ssh "$DEPLOY_USER@$HOST" \
+            "sudo -n -u postgres $BACKUP_SCRIPT"
+
+          echo "PostgreSQL backup completed successfully."
+
+      # ======================================================
+      # STEP 15: DEPLOY APPLICATION TO LINODE
       # ======================================================
 
       - name: Deploy release to Linode
@@ -351,7 +436,9 @@ jobs:
           HOST: ${{ secrets.LINODE_HOST }}
           DEPLOY_USER: ${{ secrets.LINODE_USER }}
         run: |
-          # Attempt to restart the service if deployment fails.
+          # Attempt to start the application if deployment fails.
+          # This is service recovery, not application rollback.
+
           trap 'ssh "$DEPLOY_USER@$HOST" \
             "sudo -n /usr/bin/systemctl start $SERVICE_NAME"' EXIT
 
@@ -362,13 +449,13 @@ jobs:
 
           echo "Deploying application files..."
 
-          # Transfer application files incrementally.
+          # Transfer published files incrementally.
           #
           # IMPORTANT:
           # Never use --delete-excluded.
           #
-          # The existing wwwroot/images directory and
-          # production configuration must remain untouched.
+          # Preserve existing uploaded product images
+          # and production-specific configuration.
 
           rsync -rvz \
             --delete \
@@ -384,13 +471,13 @@ jobs:
           ssh "$DEPLOY_USER@$HOST" \
             "sudo -n /usr/bin/systemctl start $SERVICE_NAME"
 
-          # Disable the recovery trap after successful startup.
+          # Disable recovery trap after successful startup.
           trap - EXIT
 
           echo "Application deployment completed."
 
       # ======================================================
-      # STEP 14: VERIFY SYSTEMD SERVICE
+      # STEP 16: VERIFY SYSTEMD SERVICE
       # ======================================================
 
       - name: Verify application service
@@ -401,8 +488,10 @@ jobs:
           ssh "$DEPLOY_USER@$HOST" \
             "systemctl is-active $SERVICE_NAME"
 
+          echo "Application service is active."
+
       # ======================================================
-      # STEP 15: VERIFY KESTREL HEALTH
+      # STEP 17: VERIFY KESTREL HEALTH
       # ======================================================
 
       - name: Verify Kestrel
@@ -414,7 +503,9 @@ jobs:
           # pending EF Core database migrations.
 
           ssh "$DEPLOY_USER@$HOST" \
-            "curl --fail --silent --show-error \
+            "curl --fail \
+              --silent \
+              --show-error \
               --retry 10 \
               --retry-all-errors \
               --retry-delay 5 \
@@ -425,7 +516,7 @@ jobs:
           echo "Kestrel health check passed."
 
       # ======================================================
-      # STEP 16: VERIFY PUBLIC WEBSITE
+      # STEP 18: VERIFY PUBLIC WEBSITE
       # ======================================================
 
       - name: Verify public website
@@ -444,7 +535,7 @@ jobs:
           echo "Public website health check passed."
 
       # ======================================================
-      # STEP 17: CREATE GIT RELEASE TAG
+      # STEP 19: CREATE GIT RELEASE TAG
       # ======================================================
 
       - name: Create Git tag
@@ -452,7 +543,7 @@ jobs:
           RELEASE_TAG: ${{ steps.version.outputs.tag }}
           BUILD_NUMBER: ${{ steps.version.outputs.build_number }}
         run: |
-          # Create a tag only after deployment health checks pass.
+          # Create the tag only after deployment checks pass.
 
           git tag -a "$RELEASE_TAG" "$GITHUB_SHA" \
             -m "Production release $RELEASE_TAG - Build $BUILD_NUMBER"
@@ -462,7 +553,7 @@ jobs:
           echo "Created Git tag: $RELEASE_TAG"
 
       # ======================================================
-      # STEP 18: CREATE GITHUB RELEASE
+      # STEP 20: CREATE GITHUB RELEASE
       # ======================================================
 
       - name: Create GitHub Release
@@ -470,7 +561,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_TAG: ${{ steps.version.outputs.tag }}
         run: |
-          # Generate release notes automatically from Git history.
+          # Automatically generate release notes.
 
           gh release create "$RELEASE_TAG" \
             --verify-tag \
@@ -480,7 +571,7 @@ jobs:
           echo "GitHub Release created successfully."
 
       # ======================================================
-      # STEP 19: GENERATE SUCCESSFUL DEPLOYMENT SUMMARY
+      # STEP 21: GENERATE SUCCESSFUL DEPLOYMENT SUMMARY
       # ======================================================
 
       - name: Deployment summary
@@ -504,6 +595,7 @@ jobs:
             echo "| Build Number | $BUILD_NUMBER |"
             echo "| Build Date UTC | $BUILD_DATE |"
             echo "| Commit SHA | $SHORT_SHA |"
+            echo "| Project File | $PROJECT_FILE |"
             echo "| Target Framework | $TARGET_FRAMEWORK |"
             echo "| Runtime | $RUNTIME |"
             echo "| Configuration | Release |"
@@ -511,6 +603,7 @@ jobs:
             echo "| Hosting | Linode Ubuntu |"
             echo "| Service | $SERVICE_NAME |"
             echo "| Deployment Path | $APP_PATH |"
+            echo "| PostgreSQL Backup | Successful |"
             echo "| Uploaded Images | Preserved |"
             echo "| Production Settings | Preserved |"
             echo "| Kestrel Health Check | Passed |"
@@ -519,7 +612,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       # ======================================================
-      # STEP 20: GENERATE FAILURE SUMMARY
+      # STEP 22: GENERATE FAILURE SUMMARY
       # ======================================================
 
       - name: Deployment failure summary
@@ -529,7 +622,7 @@ jobs:
           RELEASE_BRANCH: ${{ steps.version.outputs.branch }}
         run: |
           {
-            echo "# Production Deployment Failed"
+            echo "# Release Workflow Failed"
             echo ""
             echo "| Property | Value |"
             echo "|---|---|"
@@ -544,7 +637,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       # ======================================================
-      # STEP 21: CLEAN UP SSH CREDENTIALS
+      # STEP 23: CLEAN UP SSH CREDENTIALS
       # ======================================================
 
       - name: Cleanup SSH credentials
