@@ -14,6 +14,7 @@ import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
@@ -67,6 +68,7 @@ class LocationService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        instance = this
         fusedLocationClient = LocationServices.getFusedLocationProviderClient(this)
         notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         systemLocationManager = getSystemService(Context.LOCATION_SERVICE) as LocationManager
@@ -109,7 +111,7 @@ class LocationService : Service() {
                 _isRunning.value = true
 
                 // Update notification with driver & category details
-                val typeEmoji = if (deliveryType.equals("Grocery", true)) "🛒" else "🚗"
+                val typeEmoji = if (deliveryType.equals("Grocery", true)) "🛒" else "🍔"
                 val initialText = "Broadcasting $typeEmoji $deliveryType live GPS..."
                 val notification = buildLiveNotification(initialText)
                 notificationManager.notify(NOTIFICATION_ID, notification)
@@ -125,7 +127,7 @@ class LocationService : Service() {
             val channel = NotificationChannel(
                 CHANNEL_ID,
                 "Delhi Kitchen Live Delivery Tracking",
-                NotificationManager.IMPORTANCE_LOW // Low keeps it persistent and quiet without beeping every 2 seconds
+                NotificationManager.IMPORTANCE_LOW
             ).apply {
                 description = "Shows real-time delivery GPS coordinates and persistent Stop button"
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
@@ -138,7 +140,7 @@ class LocationService : Service() {
     }
 
     private fun startForegroundWithLiveNotification() {
-        val typeEmoji = if (deliveryType.equals("Grocery", true)) "🛒" else "🚗"
+        val typeEmoji = if (deliveryType.equals("Grocery", true)) "🛒" else "🍔"
         val notification = buildLiveNotification("Broadcasting $typeEmoji $deliveryType live GPS...")
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -173,9 +175,9 @@ class LocationService : Service() {
         )
 
         // 2. Tapping "Stop Sharing" sends broadcast to NotificationActionReceiver
-        // (BroadcastReceiver works 100% reliably in background and on lock screen, unlike PendingIntent.getService)
         val stopBroadcastIntent = Intent(this, NotificationActionReceiver::class.java).apply {
             action = NotificationActionReceiver.ACTION_STOP_SERVICE
+            setPackage(packageName)
         }
         val stopPendingIntent = PendingIntent.getBroadcast(
             this,
@@ -184,7 +186,7 @@ class LocationService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val typeBadge = if (deliveryType.equals("Grocery", true)) "🛒 Grocery" else "🚗 Food"
+        val typeBadge = if (deliveryType.equals("Grocery", true)) "🛒 Grocery" else "🍔 Food"
 
         val stopAction = NotificationCompat.Action.Builder(
             R.drawable.ic_stop,
@@ -282,7 +284,6 @@ class LocationService : Service() {
     private fun handleLocationUpdate(location: Location) {
         if (!_isRunning.value) return
 
-        // Indoor/Accuracy Guard: allow up to 180m initially
         if (location.hasAccuracy() && location.accuracy > 180f) {
             Log.d(TAG, "Skipping coarse fix with accuracy ${location.accuracy}m")
             return
@@ -320,7 +321,7 @@ class LocationService : Service() {
         }
     }
 
-    private fun stopLocationSharing() {
+    internal fun stopLocationSharing() {
         Log.d(TAG, "Stopping location service immediately...")
 
         _isRunning.value = false
@@ -391,6 +392,9 @@ class LocationService : Service() {
             wakeLock?.let { if (it.isHeld) it.release() }
         } catch (e: Exception) { }
         _isRunning.value = false
+        if (instance == this) {
+            instance = null
+        }
         Log.d(TAG, "LocationService onDestroy complete.")
     }
 
@@ -411,6 +415,9 @@ class LocationService : Service() {
         private const val UPDATE_INTERVAL_MS = 2000L
         private const val FASTEST_INTERVAL_MS = 1000L
 
+        @Volatile
+        var instance: LocationService? = null
+
         private val _isRunning = MutableStateFlow(false)
         val isRunning: StateFlow<Boolean> = _isRunning.asStateFlow()
 
@@ -422,14 +429,31 @@ class LocationService : Service() {
 
         fun forceStopLocally() {
             _isRunning.value = false
+            instance?.stopLocationSharing()
         }
 
         fun stopFromNotification(context: Context) {
+            Log.d(TAG, "stopFromNotification received: calling stop directly")
             _isRunning.value = false
-            val stopIntent = Intent(context, LocationService::class.java).apply {
-                action = ACTION_STOP
+            val currentInstance = instance
+            if (currentInstance != null) {
+                Handler(Looper.getMainLooper()).post {
+                    currentInstance.stopLocationSharing()
+                }
+            } else {
+                try {
+                    val stopIntent = Intent(context, LocationService::class.java).apply {
+                        action = ACTION_STOP
+                    }
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        context.startForegroundService(stopIntent)
+                    } else {
+                        context.startService(stopIntent)
+                    }
+                } catch (e: Exception) {
+                    Log.e(TAG, "stopFromNotification fallback startService error: ${e.message}")
+                }
             }
-            context.startService(stopIntent)
         }
     }
 }

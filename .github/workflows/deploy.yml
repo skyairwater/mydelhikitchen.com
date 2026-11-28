@@ -1,0 +1,557 @@
+
+name: Release and Deploy MyDelhiKitchen
+
+# ============================================================
+# WORKFLOW TRIGGERS
+# ============================================================
+
+on:
+  # Automatically create and deploy a release on pushes to main.
+  push:
+    branches:
+      - main
+
+  # Allow manual releases with semantic version selection.
+  workflow_dispatch:
+    inputs:
+      version_type:
+        description: Select release version increment
+        required: true
+        default: patch
+        type: choice
+        options:
+          - patch
+          - minor
+          - major
+
+# Allow creation of release branches, tags and GitHub Releases.
+permissions:
+  contents: write
+
+# Prevent simultaneous production deployments.
+concurrency:
+  group: mydelhikitchen-production
+  cancel-in-progress: false
+
+# ============================================================
+# GLOBAL CONFIGURATION
+# ============================================================
+
+env:
+  DOTNET_VERSION: '10.0.x'
+  TARGET_FRAMEWORK: net10.0
+  RUNTIME: linux-x64
+  APP_PATH: /var/www/mydelhikitchen.com
+  SERVICE_NAME: mydelhikitchen.service
+  WEBSITE_URL: https://mydelhikitchen.com
+  KESTREL_URL: http://localhost:5000
+
+jobs:
+  release-and-deploy:
+    name: Release and Deploy to Linode
+    runs-on: ubuntu-latest
+
+    # Only allow production releases from main.
+    if: github.ref == 'refs/heads/main'
+
+    timeout-minutes: 30
+
+    steps:
+
+      # ======================================================
+      # STEP 1: CHECKOUT SOURCE CODE
+      # ======================================================
+
+      - name: Checkout source code
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+
+      # ======================================================
+      # STEP 2: CONFIGURE GIT
+      # ======================================================
+
+      - name: Configure Git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email \
+            "41898282+github-actions[bot]@users.noreply.github.com"
+
+          # Retrieve existing branches and tags.
+          git fetch origin --prune --tags
+
+      # ======================================================
+      # STEP 3: GENERATE SEMANTIC RELEASE VERSION
+      # ======================================================
+
+      - name: Generate release version
+        id: version
+        env:
+          VERSION_TYPE: ${{ inputs.version_type || 'patch' }}
+        run: |
+          # Find the highest version from existing tags
+          # and release branches.
+          LATEST_VERSION=$(
+            {
+              git tag --list 'v*' | sed 's/^v//'
+
+              git branch -r --list 'origin/release/*' \
+                | sed 's/^[[:space:]]*origin\/release\///'
+            } \
+              | grep -E '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' \
+              | sort -V \
+              | tail -n 1 || true
+          )
+
+          # Start with version 1.0.0 for the first release.
+          if [ -z "$LATEST_VERSION" ]; then
+
+            VERSION="1.0.0"
+
+          else
+
+            IFS='.' read -r MAJOR MINOR PATCH \
+              <<< "$LATEST_VERSION"
+
+            case "$VERSION_TYPE" in
+
+              major)
+                MAJOR=$((MAJOR + 1))
+                MINOR=0
+                PATCH=0
+                ;;
+
+              minor)
+                MINOR=$((MINOR + 1))
+                PATCH=0
+                ;;
+
+              patch)
+                PATCH=$((PATCH + 1))
+                ;;
+
+              *)
+                echo "Invalid version type"
+                exit 1
+                ;;
+
+            esac
+
+            VERSION="$MAJOR.$MINOR.$PATCH"
+
+          fi
+
+          # Generate release and build information.
+          RELEASE_BRANCH="release/$VERSION"
+          RELEASE_TAG="v$VERSION"
+          BUILD_NUMBER="$GITHUB_RUN_NUMBER"
+          SHORT_SHA="${GITHUB_SHA:0:7}"
+
+          BUILD_DATE=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+
+          # Expose metadata to subsequent workflow steps.
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "branch=$RELEASE_BRANCH" >> "$GITHUB_OUTPUT"
+          echo "tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+          echo "build_number=$BUILD_NUMBER" >> "$GITHUB_OUTPUT"
+          echo "short_sha=$SHORT_SHA" >> "$GITHUB_OUTPUT"
+          echo "build_date=$BUILD_DATE" >> "$GITHUB_OUTPUT"
+
+          echo "Release Version : $VERSION"
+          echo "Release Branch  : $RELEASE_BRANCH"
+          echo "Release Tag     : $RELEASE_TAG"
+          echo "Build Number    : $BUILD_NUMBER"
+          echo "Commit SHA      : $SHORT_SHA"
+          echo "Build Date      : $BUILD_DATE"
+
+      # ======================================================
+      # STEP 4: CREATE AND CHECKOUT RELEASE BRANCH
+      # ======================================================
+
+      - name: Create release branch
+        env:
+          RELEASE_BRANCH: ${{ steps.version.outputs.branch }}
+        run: |
+          # Create the release branch from the exact commit
+          # that triggered this workflow.
+          git checkout -b "$RELEASE_BRANCH" "$GITHUB_SHA"
+
+          # Push the release branch to GitHub.
+          git push origin "$RELEASE_BRANCH"
+
+          echo "Created release branch: $RELEASE_BRANCH"
+
+      # ======================================================
+      # STEP 5: INSTALL .NET 10 SDK
+      # ======================================================
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      # ======================================================
+      # STEP 6: RESTORE DEPENDENCIES
+      # ======================================================
+
+      - name: Restore dependencies
+        run: |
+          dotnet restore \
+            -r "$RUNTIME"
+
+      # ======================================================
+      # STEP 7: BUILD APPLICATION
+      # ======================================================
+
+      - name: Build application
+        env:
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          dotnet build \
+            -c Release \
+            -f "$TARGET_FRAMEWORK" \
+            -r "$RUNTIME" \
+            --no-restore \
+            --self-contained false \
+            -p:Version="$RELEASE_VERSION"
+
+      # ======================================================
+      # STEP 8: PUBLISH APPLICATION
+      # ======================================================
+
+      - name: Publish application
+        env:
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
+          RELEASE_BRANCH: ${{ steps.version.outputs.branch }}
+          BUILD_NUMBER: ${{ steps.version.outputs.build_number }}
+          SHORT_SHA: ${{ steps.version.outputs.short_sha }}
+          BUILD_DATE: ${{ steps.version.outputs.build_date }}
+        run: |
+          # Publish outside the source directory to avoid
+          # accidentally including previous publish outputs.
+          #
+          # Pass release metadata to the .NET project so
+          # the website footer can display build information.
+
+          dotnet publish \
+            -c Release \
+            -f "$TARGET_FRAMEWORK" \
+            -r "$RUNTIME" \
+            --no-restore \
+            --self-contained false \
+            -p:Version="$RELEASE_VERSION" \
+            -p:ReleaseVersion="$RELEASE_VERSION" \
+            -p:ReleaseBranch="$RELEASE_BRANCH" \
+            -p:BuildNumber="$BUILD_NUMBER" \
+            -p:GitCommit="$GITHUB_SHA" \
+            -p:GitCommitShort="$SHORT_SHA" \
+            -p:BuildDate="$BUILD_DATE" \
+            -p:ContinuousIntegrationBuild=true \
+            -o "$RUNNER_TEMP/publish"
+
+          echo "Application published successfully."
+
+      # ======================================================
+      # STEP 9: VALIDATE PUBLISHED FILES
+      # ======================================================
+
+      - name: Validate published files
+        run: |
+          # Ensure the main application DLL exists.
+          test -f "$RUNNER_TEMP/publish/EcommerceStore.dll"
+
+          # Display the total deployment size.
+          du -sh "$RUNNER_TEMP/publish"
+
+          echo "Published application validated."
+
+      # ======================================================
+      # STEP 10: CONFIGURE SECURE SSH AUTHENTICATION
+      # ======================================================
+
+      - name: Configure SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.LINODE_SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.LINODE_KNOWN_HOSTS }}
+        run: |
+          # Create the SSH configuration directory.
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+
+          # Write the private key from GitHub Secrets.
+          printf '%s\n' "$SSH_PRIVATE_KEY" \
+            | tr -d '\r' > ~/.ssh/id_ed25519
+
+          chmod 600 ~/.ssh/id_ed25519
+
+          # Configure the trusted Linode host key.
+          printf '%s\n' "$SSH_KNOWN_HOSTS" \
+            | tr -d '\r' > ~/.ssh/known_hosts
+
+          chmod 644 ~/.ssh/known_hosts
+
+          # Require host verification and non-interactive login.
+          cat > ~/.ssh/config <<'EOF'
+          Host *
+              StrictHostKeyChecking yes
+              BatchMode yes
+              ConnectTimeout 15
+              IdentitiesOnly yes
+              IdentityFile ~/.ssh/id_ed25519
+          EOF
+
+          chmod 600 ~/.ssh/config
+
+      # ======================================================
+      # STEP 11: TEST LINODE CONNECTIVITY
+      # ======================================================
+
+      - name: Test SSH connection
+        env:
+          HOST: ${{ secrets.LINODE_HOST }}
+          DEPLOY_USER: ${{ secrets.LINODE_USER }}
+        run: |
+          ssh "$DEPLOY_USER@$HOST" "
+            echo 'Connected to Linode successfully'
+            whoami
+            uname -m
+            dotnet --list-runtimes
+            test -w '$APP_PATH'
+          "
+
+      # ======================================================
+      # STEP 12: PREVIEW DEPLOYMENT
+      # ======================================================
+
+      - name: Preview deployment
+        env:
+          HOST: ${{ secrets.LINODE_HOST }}
+          DEPLOY_USER: ${{ secrets.LINODE_USER }}
+        run: |
+          # Dry run: preview changes without modifying Linode.
+          #
+          # Protect uploaded product images and
+          # production-specific application settings.
+
+          rsync -rvzn \
+            --delete \
+            --itemize-changes \
+            --exclude='/wwwroot/images/' \
+            --exclude='/appsettings.Production.json' \
+            "$RUNNER_TEMP/publish/" \
+            "$DEPLOY_USER@$HOST:$APP_PATH/"
+
+      # ======================================================
+      # STEP 13: DEPLOY APPLICATION TO LINODE
+      # ======================================================
+
+      - name: Deploy release to Linode
+        env:
+          HOST: ${{ secrets.LINODE_HOST }}
+          DEPLOY_USER: ${{ secrets.LINODE_USER }}
+        run: |
+          # Attempt to restart the service if deployment fails.
+          trap 'ssh "$DEPLOY_USER@$HOST" \
+            "sudo -n /usr/bin/systemctl start $SERVICE_NAME"' EXIT
+
+          echo "Stopping application service..."
+
+          ssh "$DEPLOY_USER@$HOST" \
+            "sudo -n /usr/bin/systemctl stop $SERVICE_NAME"
+
+          echo "Deploying application files..."
+
+          # Transfer application files incrementally.
+          #
+          # IMPORTANT:
+          # Never use --delete-excluded.
+          #
+          # The existing wwwroot/images directory and
+          # production configuration must remain untouched.
+
+          rsync -rvz \
+            --delete \
+            --itemize-changes \
+            --rsync-path='umask 002 && rsync' \
+            --exclude='/wwwroot/images/' \
+            --exclude='/appsettings.Production.json' \
+            "$RUNNER_TEMP/publish/" \
+            "$DEPLOY_USER@$HOST:$APP_PATH/"
+
+          echo "Starting application service..."
+
+          ssh "$DEPLOY_USER@$HOST" \
+            "sudo -n /usr/bin/systemctl start $SERVICE_NAME"
+
+          # Disable the recovery trap after successful startup.
+          trap - EXIT
+
+          echo "Application deployment completed."
+
+      # ======================================================
+      # STEP 14: VERIFY SYSTEMD SERVICE
+      # ======================================================
+
+      - name: Verify application service
+        env:
+          HOST: ${{ secrets.LINODE_HOST }}
+          DEPLOY_USER: ${{ secrets.LINODE_USER }}
+        run: |
+          ssh "$DEPLOY_USER@$HOST" \
+            "systemctl is-active $SERVICE_NAME"
+
+      # ======================================================
+      # STEP 15: VERIFY KESTREL HEALTH
+      # ======================================================
+
+      - name: Verify Kestrel
+        env:
+          HOST: ${{ secrets.LINODE_HOST }}
+          DEPLOY_USER: ${{ secrets.LINODE_USER }}
+        run: |
+          # Allow time for application startup and
+          # pending EF Core database migrations.
+
+          ssh "$DEPLOY_USER@$HOST" \
+            "curl --fail --silent --show-error \
+              --retry 10 \
+              --retry-all-errors \
+              --retry-delay 5 \
+              --max-time 15 \
+              --output /dev/null \
+              '$KESTREL_URL/'"
+
+          echo "Kestrel health check passed."
+
+      # ======================================================
+      # STEP 16: VERIFY PUBLIC WEBSITE
+      # ======================================================
+
+      - name: Verify public website
+        run: |
+          curl --fail \
+            --silent \
+            --show-error \
+            --location \
+            --retry 5 \
+            --retry-all-errors \
+            --retry-delay 5 \
+            --max-time 30 \
+            --output /dev/null \
+            "$WEBSITE_URL/"
+
+          echo "Public website health check passed."
+
+      # ======================================================
+      # STEP 17: CREATE GIT RELEASE TAG
+      # ======================================================
+
+      - name: Create Git tag
+        env:
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
+          BUILD_NUMBER: ${{ steps.version.outputs.build_number }}
+        run: |
+          # Create a tag only after deployment health checks pass.
+
+          git tag -a "$RELEASE_TAG" "$GITHUB_SHA" \
+            -m "Production release $RELEASE_TAG - Build $BUILD_NUMBER"
+
+          git push origin "$RELEASE_TAG"
+
+          echo "Created Git tag: $RELEASE_TAG"
+
+      # ======================================================
+      # STEP 18: CREATE GITHUB RELEASE
+      # ======================================================
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          # Generate release notes automatically from Git history.
+
+          gh release create "$RELEASE_TAG" \
+            --verify-tag \
+            --title "MyDelhiKitchen $RELEASE_TAG" \
+            --generate-notes
+
+          echo "GitHub Release created successfully."
+
+      # ======================================================
+      # STEP 19: GENERATE SUCCESSFUL DEPLOYMENT SUMMARY
+      # ======================================================
+
+      - name: Deployment summary
+        env:
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
+          RELEASE_BRANCH: ${{ steps.version.outputs.branch }}
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
+          BUILD_NUMBER: ${{ steps.version.outputs.build_number }}
+          SHORT_SHA: ${{ steps.version.outputs.short_sha }}
+          BUILD_DATE: ${{ steps.version.outputs.build_date }}
+        run: |
+          {
+            echo "# Production Deployment Successful"
+            echo ""
+            echo "| Property | Value |"
+            echo "|---|---|"
+            echo "| Application | MyDelhiKitchen |"
+            echo "| Release Version | $RELEASE_VERSION |"
+            echo "| Release Branch | $RELEASE_BRANCH |"
+            echo "| Git Tag | $RELEASE_TAG |"
+            echo "| Build Number | $BUILD_NUMBER |"
+            echo "| Build Date UTC | $BUILD_DATE |"
+            echo "| Commit SHA | $SHORT_SHA |"
+            echo "| Target Framework | $TARGET_FRAMEWORK |"
+            echo "| Runtime | $RUNTIME |"
+            echo "| Configuration | Release |"
+            echo "| Deployment Mode | Framework-dependent |"
+            echo "| Hosting | Linode Ubuntu |"
+            echo "| Service | $SERVICE_NAME |"
+            echo "| Deployment Path | $APP_PATH |"
+            echo "| Uploaded Images | Preserved |"
+            echo "| Production Settings | Preserved |"
+            echo "| Kestrel Health Check | Passed |"
+            echo "| Public Website Health Check | Passed |"
+            echo "| Website | $WEBSITE_URL |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # ======================================================
+      # STEP 20: GENERATE FAILURE SUMMARY
+      # ======================================================
+
+      - name: Deployment failure summary
+        if: failure()
+        env:
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
+          RELEASE_BRANCH: ${{ steps.version.outputs.branch }}
+        run: |
+          {
+            echo "# Production Deployment Failed"
+            echo ""
+            echo "| Property | Value |"
+            echo "|---|---|"
+            echo "| Release Version | $RELEASE_VERSION |"
+            echo "| Release Branch | $RELEASE_BRANCH |"
+            echo "| Build Number | $GITHUB_RUN_NUMBER |"
+            echo "| Commit | $GITHUB_SHA |"
+            echo ""
+            echo "Review the failed workflow step for details."
+            echo "Automatic rollback is not configured."
+            echo "Verify the application service on Linode."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # ======================================================
+      # STEP 21: CLEAN UP SSH CREDENTIALS
+      # ======================================================
+
+      - name: Cleanup SSH credentials
+        if: always()
+        run: |
+          rm -f ~/.ssh/id_ed25519
+          rm -f ~/.ssh/known_hosts
+          rm -f ~/.ssh/config
+
+          echo "SSH credentials removed."

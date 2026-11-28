@@ -42,7 +42,9 @@ button.accept-policy {
 .footer {
   position: static;
   width: 100%;
-  white-space: nowrap;
-  line-height: 50px;
-  background-color: var(--footer-bg);
+  white-space: normal;
+  line-height: 1.4;
+  background-color: var(--nav-bg);
+  color: var(--nav-text);
+  padding: 8px 0;
 }

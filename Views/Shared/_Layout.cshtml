@@ -1,5 +1,6 @@
 @using Microsoft.Extensions.Configuration
 @inject IConfiguration Configuration
+@inject EcommerceStore.Services.IBuildInfoService BuildInfoService
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -33,7 +34,7 @@
 </head>
 <body>
     <header>
-        <nav class="navbar navbar-expand-md navbar-dark border-bottom fixed-top shadow-sm">
+        <nav class="navbar navbar-expand-lg navbar-dark border-bottom fixed-top shadow-sm">
             <div class="container-fluid">
                 <a class="navbar-brand fw-bold d-inline-flex align-items-center gap-2" asp-area="" asp-controller="Home" asp-action="Index">
                     <!-- US Flag -->
@@ -80,7 +81,7 @@
                     <span class="navbar-toggler-icon"></span>
                 </button>
                 <div class="offcanvas offcanvas-start" tabindex="-1" id="mainNavbarOffcanvas" aria-labelledby="mainNavbarOffcanvasLabel">
-                    <div class="offcanvas-header border-bottom d-md-none">
+                    <div class="offcanvas-header border-bottom d-lg-none">
                         <h5 class="offcanvas-title fw-bold d-inline-flex align-items-center gap-2" id="mainNavbarOffcanvasLabel">
                             <svg class="rounded shadow-sm" style="width: 20px; height: 14px; flex-shrink: 0;" viewBox="0 0 900 600">
                                 <rect width="900" height="200" fill="#FF9933"/>
@@ -98,7 +99,7 @@
                         <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
                     </div>
                     <div class="offcanvas-body py-0">
-                        <div class="navbar-collapse d-md-inline-flex justify-content-between w-100">
+                        <div class="navbar-collapse d-lg-inline-flex justify-content-between w-100">
                             <ul class="navbar-nav flex-grow-1">
                                 <li class="nav-item">
                                     <a class="nav-link" asp-area="" asp-controller="Home" asp-action="Groceries">Groceries</a>
@@ -132,6 +133,7 @@
                                             <li><a class="dropdown-item py-2" asp-area="" asp-controller="Maintenance" asp-action="Index"><i class="bi bi-wrench-adjustable me-2"></i>Website Maintenance</a></li>
                                             <li><a class="dropdown-item py-2" asp-area="" asp-controller="DeliveryLocations" asp-action="Index"><i class="bi bi-geo-alt me-2"></i>Manage Delivery Locations</a></li>
                                             <li><a class="dropdown-item py-2" asp-area="" asp-controller="AdminMessages" asp-action="Index"><i class="bi bi-chat-left-text me-2"></i>Manage Messages</a></li>
+                                            <li><a class="dropdown-item py-2" href="/tracking"><i class="bi bi-map me-2"></i>Live Fleet Tracking</a></li>
                                         </ul>
                                     </li>
                                 }
@@ -139,14 +141,14 @@
                                     <a class="nav-link" asp-area="" asp-controller="Home" asp-action="Privacy">Privacy</a>
                                 </li>
                             </ul>
-                            <div class="d-flex align-items-center me-md-3 border-end-md pe-md-3 mb-3 mb-md-0">
+                            <div class="d-flex align-items-center me-lg-3 border-end-lg pe-lg-3 mb-3 mb-lg-0">
                                 <div class="dropdown me-2">
                                     <button class="btn btn-link nav-link dropdown-toggle d-flex align-items-center gap-1 px-2 border-0" 
                                             type="button" id="themeDropdown" data-bs-toggle="dropdown" aria-expanded="false" title="Select Mood" style="color: inherit;">
                                         <i class="bi bi-palette-fill me-1" id="theme-swatch-current" style="font-size: 0.85rem; color: #2C5E8A;"></i>
                                         <span class="small fw-semibold">Mood</span>
                                     </button>
-                                    <ul class="dropdown-menu dropdown-menu-end shadow-lg border py-2" aria-labelledby="themeDropdown" style="min-width: 215px;">
+                                    <ul class="dropdown-menu dropdown-menu-start dropdown-menu-lg-end shadow-lg border py-2" aria-labelledby="themeDropdown" style="min-width: 215px;">
                                         <li><h6 class="dropdown-header text-uppercase fw-bold" style="font-size: 0.72rem; letter-spacing: 0.05em;">Light Moods</h6></li>
                                         <li>
                                             <button class="dropdown-item d-flex align-items-center justify-content-between py-2 theme-select-btn" data-theme="fresh-green">
@@ -226,9 +228,15 @@
         </main>
     </div>
 
-    <footer class="border-top footer text-muted">
+    <footer class="border-top footer text-center">
         <div class="container">
-            &copy; 2026 - MyDelhiKitchen.com - <a asp-area="" asp-controller="Home" asp-action="Privacy">Privacy</a>
+            <div class="footer-copyright">
+                &copy; 2026 MyDelhiKitchen.com. All rights reserved.
+            </div>
+            <div class="build-info small">
+                @BuildInfoService.DisplayText
+            </div>
+            <a asp-area="" asp-controller="Home" asp-action="Privacy" class="d-none" aria-hidden="true">Privacy</a>
         </div>
     </footer>
     <script src="~/lib/jquery/dist/jquery.min.js"></script>

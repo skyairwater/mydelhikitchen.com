@@ -4,6 +4,8 @@ namespace EcommerceStore.Controllers
 {
     public class DeliveryTrackingController : Controller
     {
+        [Route("tracking")]
+        [Route("tracking/live")]
         [Route("delivery-tracking")]
         [Route("delivery-tracking/live")]
         [Route("driver-live")]
@@ -13,6 +15,7 @@ namespace EcommerceStore.Controllers
             return View("~/Views/DeliveryTracking/Live.cshtml");
         }
 
+        [Route("tracking/food")]
         [Route("delivery-tracking/food")]
         [Route("food-delivery/tracking")]
         public IActionResult FoodLive()
@@ -21,6 +24,8 @@ namespace EcommerceStore.Controllers
             return View("~/Views/DeliveryTracking/Live.cshtml");
         }
 
+        [Route("tracking/grocery")]
+        [Route("tracking/groceries")]
         [Route("delivery-tracking/groceries")]
         [Route("grocery-delivery/tracking")]
         public IActionResult GroceryLive()

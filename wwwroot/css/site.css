@@ -309,8 +309,9 @@ body {
 .navbar .nav-link {
   color: var(--nav-link) !important;
   font-weight: 500;
-  padding: 0.45rem 0.85rem !important;
+  padding: 0.45rem 0.65rem !important;
   border-radius: 8px;
+  white-space: nowrap;
   transition: color var(--transition-speed) ease, background-color var(--transition-speed) ease;
 }
 
@@ -341,7 +342,8 @@ body {
   filter: none;
 }
 
-@media (min-width: 768px) {
+@media (min-width: 992px) {
+  .border-end-lg,
   .border-end-md {
     border-inline-end: 1px solid rgba(255, 255, 255, 0.2);
     border-right: 1px solid rgba(255, 255, 255, 0.2) !important;
@@ -937,23 +939,38 @@ section.bg-white {
 /* Footer */
 .footer {
   position: static !important;
-  background-color: var(--footer-bg);
-  border-top: 1px solid var(--border-color) !important;
-  color: var(--text-muted) !important;
+  background-color: var(--nav-bg) !important;
+  border-top: 1px solid rgba(255, 255, 255, 0.12) !important;
+  color: var(--nav-text) !important;
   transition: background-color var(--transition-speed) ease;
-  padding: 1.25rem 0;
+  padding: 0.6rem 0 !important;
   margin-top: auto;
+  line-height: 1.4 !important;
+}
+
+.footer .footer-copyright {
+  font-size: 0.95rem;
+  color: #FFFFFF !important;
+  font-weight: 400;
+  letter-spacing: 0.01em;
+}
+
+.footer .build-info {
+  font-size: 0.8rem;
+  color: rgba(255, 255, 255, 0.85) !important;
+  margin-top: 3px;
+  letter-spacing: 0.01em;
 }
 
 .footer a {
-  color: var(--primary-color);
-  text-decoration: none;
-  font-weight: 600;
+  color: var(--nav-text) !important;
+  text-decoration: underline;
+  font-weight: 500;
 }
 
 .footer a:hover {
   text-decoration: underline;
-  color: var(--primary-hover);
+  color: #FFFFFF !important;
 }
 
 /* Google Maps Autocomplete Theme Support */

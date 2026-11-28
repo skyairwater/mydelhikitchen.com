@@ -5,7 +5,41 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UserSecretsId>aspnet-EcommerceStore-1d2488a9-e772-4a2c-b20a-ab10d4bcb6d2</UserSecretsId>
+    <DefaultItemExcludes>$(DefaultItemExcludes);DeliveryDriverApp\**</DefaultItemExcludes>
+
+    <!-- Automated Build and Release metadata properties populated during CI/CD dotnet publish -->
+    <EffectiveReleaseVersion Condition="'$(ReleaseVersion)' != ''">$(ReleaseVersion)</EffectiveReleaseVersion>
+    <EffectiveReleaseVersion Condition="'$(EffectiveReleaseVersion)' == '' and '$(Version)' != '' and '$(Version)' != '1.0.0'">$(Version)</EffectiveReleaseVersion>
+
+    <EffectiveBuildNumber Condition="'$(BuildNumber)' != ''">$(BuildNumber)</EffectiveBuildNumber>
+    <EffectiveBuildNumber Condition="'$(EffectiveBuildNumber)' == '' and '$(GITHUB_RUN_NUMBER)' != ''">$(GITHUB_RUN_NUMBER)</EffectiveBuildNumber>
+
+    <EffectiveCommitHash Condition="'$(CommitHash)' != ''">$(CommitHash)</EffectiveCommitHash>
+    <EffectiveCommitHash Condition="'$(EffectiveCommitHash)' == '' and '$(GITHUB_SHA)' != ''">$(GITHUB_SHA)</EffectiveCommitHash>
   </PropertyGroup>
+
+  <!-- Embed compiled metadata attributes into the target assembly -->
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute" Condition="'$(EffectiveReleaseVersion)' != ''">
+      <_Parameter1>ReleaseVersion</_Parameter1>
+      <_Parameter2>$(EffectiveReleaseVersion)</_Parameter2>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute" Condition="'$(EffectiveBuildNumber)' != ''">
+      <_Parameter1>BuildNumber</_Parameter1>
+      <_Parameter2>$(EffectiveBuildNumber)</_Parameter2>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute" Condition="'$(EffectiveCommitHash)' != ''">
+      <_Parameter1>CommitHash</_Parameter1>
+      <_Parameter2>$(EffectiveCommitHash)</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Remove="DeliveryDriverApp\**" />
+    <Content Remove="DeliveryDriverApp\**" />
+    <EmbeddedResource Remove="DeliveryDriverApp\**" />
+    <None Remove="DeliveryDriverApp\**" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Diagnostics.EntityFrameworkCore" Version="10.0.2" />
