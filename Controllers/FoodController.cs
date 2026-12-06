@@ -21,7 +21,6 @@ namespace EcommerceStore.Controllers
         }
 
         [HttpGet("")]
-        [HttpGet("Index")]
         public async Task<IActionResult> Index()
         {
             var activeOrder = await _context.AdminFoodOrders
@@ -54,6 +53,12 @@ namespace EcommerceStore.Controllers
             }
 
             return View(activeOrder);
+        }
+
+        [HttpGet("Index")]
+        public IActionResult IndexRedirect()
+        {
+            return RedirectToAction(nameof(Index));
         }
 
         [HttpPost("Checkout")]
