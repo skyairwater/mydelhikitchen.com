@@ -179,7 +179,7 @@ namespace EcommerceStore.Controllers
             if (ModelState.IsValid)
             {
                 var adminOrder = await _context.AdminFoodOrders.Include(o => o.Items).FirstOrDefaultAsync(o => o.Id == model.AdminFoodOrderId);
-                if (adminOrder == null || adminOrder.IsCancelled) 
+                if (adminOrder == null || adminOrder.IsCancelled || adminOrder.IsCompleted) 
                 {
                     TempData["Error"] = "This food order is no longer available.";
                     return RedirectToAction(nameof(Index));

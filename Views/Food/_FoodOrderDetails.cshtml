@@ -20,9 +20,9 @@
     DateTime opensAtUtc = Model.OrderingOpensAt
         ?? DateTime.SpecifyKind(Model.DeliveryDate.Date, DateTimeKind.Local).AddHours(-windowHours).ToUniversalTime();
     DateTime opensAtLocal = TimeZoneInfo.ConvertTimeFromUtc(opensAtUtc, charlotteTz);
-    bool isNotOpenYet = !Model.IsCancelled && !isPastDate && DateTime.UtcNow < opensAtUtc;
+    bool isNotOpenYet = !Model.IsCancelled && !Model.IsCompleted && !isPastDate && DateTime.UtcNow < opensAtUtc;
 
-    bool canOrder = !Model.IsCancelled && !isPastDate && !isSoldOut && !isNotOpenYet;
+    bool canOrder = !Model.IsCancelled && !Model.IsCompleted && !isPastDate && !isSoldOut && !isNotOpenYet;
 }
 
 <div class="food-order-details-root"
@@ -34,7 +34,11 @@
 
     <!-- Status Badges Template (moved into card header by Index.js) -->
     <template class="food-status-badges-template">
-        @if (Model.IsCancelled || isPastDate)
+        @if (Model.IsCompleted)
+        {
+            <span class="badge bg-secondary rounded-pill px-3 py-2">Completed</span>
+        }
+        else if (Model.IsCancelled || isPastDate)
         {
             <span class="badge bg-secondary rounded-pill px-3 py-2">Closed / Past Order</span>
         }
@@ -329,7 +333,7 @@
                     }
 
                     <div class="mt-2 text-start">
-                        @if (Model.IsCancelled || isPastDate)
+                        @if (Model.IsCancelled || Model.IsCompleted || isPastDate)
                         {
                             <div class="alert alert-secondary fw-bold text-center mt-2 p-2 rounded-pill shadow-sm small">
                                 <i class="bi bi-lock-fill me-2"></i> ORDERING CLOSED

@@ -53,6 +53,9 @@ namespace EcommerceStore.Migrations
                     b.Property<bool>("IsCancelled")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("IsCompleted")
+                        .HasColumnType("boolean");
+
                     b.Property<bool>("IsHomeDeliveryAvailable")
                         .HasColumnType("boolean");
 

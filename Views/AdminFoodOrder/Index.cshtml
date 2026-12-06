@@ -6,9 +6,65 @@
     int totalPages = ViewBag.TotalPages ?? 1;
 }
 
-<div class="d-flex justify-content-between align-items-center mb-4 mt-4">
-    <h2>All Food Orders</h2>
-    <a asp-action="Create" class="btn btn-primary">Create New Order</a>
+<style>
+    .container.flex-grow-1 {
+        max-width: 96% !important;
+    }
+    #adminFoodOrdersTable {
+        --bs-table-bg: #ffffff;
+        --bs-table-striped-bg: #f8f9fa;
+        --bs-table-hover-bg: #f1f3f5;
+    }
+    #adminFoodOrdersTable th,
+    #adminFoodOrdersTable td {
+        white-space: nowrap;
+    }
+    .btn-completed-light {
+        background-color: #d1fae5;
+        color: #065f46;
+        border: 1px solid #6ee7b7;
+        font-weight: 600;
+    }
+    .btn-completed-light:hover {
+        background-color: #a7f3d0;
+        color: #064e3b;
+        border-color: #34d399;
+    }
+    .status-active-dot {
+        display: inline-block;
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        background-color: #FFEA00;
+        border: 1px solid #d4b800;
+        box-shadow: 0 0 0 0 rgba(255, 234, 0, 0.75);
+        animation: activePulseAmber 1.8s infinite;
+        vertical-align: middle;
+    }
+    @@keyframes activePulseAmber {
+        0% {
+            transform: scale(0.95);
+            box-shadow: 0 0 0 0 rgba(255, 234, 0, 0.75);
+        }
+        70% {
+            transform: scale(1.05);
+            box-shadow: 0 0 0 9px rgba(255, 234, 0, 0);
+        }
+        100% {
+            transform: scale(0.95);
+            box-shadow: 0 0 0 0 rgba(255, 234, 0, 0);
+        }
+    }
+</style>
+
+<div class="d-flex justify-content-between align-items-center mb-4 mt-4 flex-wrap gap-2">
+    <h2 class="mb-0">All Food Orders</h2>
+    <div class="d-flex align-items-center gap-2">
+        <a asp-controller="SalesReport" asp-action="Index" asp-route-category="Food" class="btn btn-outline-primary">
+            <i class="bi bi-graph-up-arrow me-1"></i>Sales Report
+        </a>
+        <a asp-action="Create" class="btn btn-primary">Create New Order</a>
+    </div>
 </div>
 
 @if (TempData["Message"] != null)
@@ -24,7 +80,7 @@
     <div class="card border-0 shadow-sm mb-3 p-3">
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
             <div class="text-muted small">
-                Showing page <span class="fw-bold">@currentPage</span> of <span class="fw-bold">@totalPages</span> (10 items per page)
+                Showing page <span class="fw-bold">@currentPage</span> of <span class="fw-bold">@totalPages</span> (100 items per page)
             </div>
             <nav>
                 <ul class="pagination pagination-sm justify-content-center mb-0">
@@ -54,7 +110,7 @@
 }
 
 <div class="table-responsive">
-    <table class="table table-striped table-hover align-middle shadow-sm">
+    <table id="adminFoodOrdersTable" class="table table-striped table-hover align-middle shadow-sm w-100">
         <thead class="table-dark">
             <tr>
                 <th>ID</th>
@@ -105,25 +161,46 @@
                         <span class="badge @(count > 0 ? "bg-primary" : "bg-secondary") rounded-pill px-3">@count</span>
                     </td>
                     <td>
-                        @if (order.IsCancelled)
+                        @if (order.IsCompleted)
                         {
-                            <span class="badge bg-danger">Cancelled</span>
+                            <span class="d-inline-flex align-items-center justify-content-center rounded-circle"
+                                  style="width: 28px; height: 28px; background-color: #d1fae5; color: #059669; border: 1px solid #6ee7b7;"
+                                  title="Completed" aria-label="Completed">
+                                <i class="bi bi-check-lg fw-bold"></i>
+                            </span>
+                        }
+                        else if (order.IsCancelled)
+                        {
+                            <span class="d-inline-flex align-items-center justify-content-center rounded-circle"
+                                  style="width: 28px; height: 28px; background-color: #dc3545; color: #ffffff;"
+                                  title="Cancelled" aria-label="Cancelled">
+                                <i class="bi bi-x-lg fw-bold" style="font-size: 0.85rem;"></i>
+                            </span>
                         }
                         else
                         {
-                            <span class="badge bg-success">Active</span>
+                            <span class="d-inline-flex align-items-center justify-content-center" style="width: 28px; height: 28px;" title="Active" aria-label="Active">
+                                <span class="status-active-dot"></span>
+                            </span>
                         }
                     </td>
                     <td>
                         <div class="btn-group" role="group">
-                            <a asp-action="CustomerOrders" asp-route-id="@order.Id" class="btn btn-sm btn-info text-white" title="View Customers">
-                                <i class="bi bi-people-fill me-1"></i> Customers
+                            <a asp-action="CustomerOrders" asp-route-id="@order.Id" class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1 text-nowrap" title="View Customers">
+                                <i class="bi bi-people-fill"></i> Customers
+                                <span class="badge @(count > 0 ? "bg-secondary text-white" : "bg-light text-secondary border") rounded-pill ms-1">@count</span>
                             </a>
                             <a asp-action="Edit" asp-route-id="@order.Id" class="btn btn-sm btn-outline-primary" style="margin-left: 5px;">Edit</a>
-                            @if (!order.IsCancelled)
+                            @if (!order.IsCompleted)
+                            {
+                                <form asp-action="Complete" asp-route-id="@order.Id" method="post" class="d-inline" onsubmit="return confirm('Are you sure you want to mark this order as completed?');">
+                                    <button type="submit" class="btn btn-sm btn-completed-light text-nowrap" style="margin-left: 5px;"><i class="bi bi-check-lg me-1"></i>Mark Complete</button>
+                                </form>
+                            }
+                            @if (!order.IsCancelled && !order.IsCompleted)
                             {
                                 <form asp-action="Cancel" asp-route-id="@order.Id" method="post" class="d-inline" onsubmit="return confirm('Are you sure you want to cancel this order?');">
-                                    <button type="submit" class="btn btn-sm btn-outline-danger" style="margin-left: 5px;">Cancel</button>
+                                    <button type="submit" class="btn btn-sm btn-outline-danger text-nowrap" style="margin-left: 5px;">Cancel Food Order</button>
                                 </form>
                             }
                         </div>
@@ -145,7 +222,7 @@
     <div class="card border-0 shadow-sm mt-3 p-3">
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
             <div class="text-muted small">
-                Showing page <span class="fw-bold">@currentPage</span> of <span class="fw-bold">@totalPages</span> (10 items per page)
+                Showing page <span class="fw-bold">@currentPage</span> of <span class="fw-bold">@totalPages</span> (100 items per page)
             </div>
             <nav>
                 <ul class="pagination pagination-sm justify-content-center mb-0">

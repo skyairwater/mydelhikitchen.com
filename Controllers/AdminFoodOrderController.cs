@@ -28,7 +28,7 @@ namespace EcommerceStore.Controllers
         [HttpGet]
         public async Task<IActionResult> Index(int page = 1)
         {
-            int pageSize = 10;
+            int pageSize = 100;
             if (page < 1) page = 1;
 
             var query = _context.AdminFoodOrders
@@ -63,7 +63,7 @@ namespace EcommerceStore.Controllers
             var adminOrder = await _context.AdminFoodOrders.FindAsync(id);
             if (adminOrder == null) return NotFound();
 
-            int pageSize = 10;
+            int pageSize = 100;
             if (page < 1) page = 1;
 
             var query = _context.CustomerFoodOrders
@@ -101,8 +101,24 @@ namespace EcommerceStore.Controllers
             if (order != null)
             {
                 order.IsCancelled = true;
+                order.IsCompleted = false;
                 await _context.SaveChangesAsync();
                 TempData["Message"] = $"Food Order #{id} has been cancelled.";
+            }
+            return RedirectToAction(nameof(Index));
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Complete(int id)
+        {
+            var order = await _context.AdminFoodOrders.FindAsync(id);
+            if (order != null)
+            {
+                order.IsCompleted = true;
+                order.IsCancelled = false;
+                await _context.SaveChangesAsync();
+                TempData["Message"] = $"Food Order #{id} has been marked as completed.";
             }
             return RedirectToAction(nameof(Index));
         }
