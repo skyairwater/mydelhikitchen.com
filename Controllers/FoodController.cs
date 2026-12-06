@@ -21,44 +21,155 @@ namespace EcommerceStore.Controllers
         }
 
         [HttpGet("")]
-        public async Task<IActionResult> Index()
+        public IActionResult Index()
         {
-            var activeOrder = await _context.AdminFoodOrders
-                .Include(o => o.Items)
-                .Where(o => !o.IsCancelled)
-                .OrderByDescending(o => o.CreatedAt)
-                .FirstOrDefaultAsync();
+            return View();
+        }
 
-            if (activeOrder != null)
+        [HttpGet("{date:regex(^\\d{{1,2}}-[[A-Za-z]]{{3}}-\\d{{4}}$)}")]
+        public IActionResult ByDate(string date)
+        {
+            if (!TryParseUrlDate(date, out var parsedDate))
             {
-                if (activeOrder.MaxOrders.HasValue)
-                {
-                    var totalOrdered = await _context.CustomerFoodOrders
-                        .Where(o => o.AdminFoodOrderId == activeOrder.Id)
-                        .CountAsync();
-                    
-                    ViewBag.RemainingOrders = activeOrder.MaxOrders.Value - totalOrdered;
-                }
-
-                if (activeOrder.DeliveryLocationIds != null && activeOrder.DeliveryLocationIds.Any())
-                {
-                    ViewBag.UptownLocations = await _context.DeliveryLocations
-                        .Where(l => activeOrder.DeliveryLocationIds.Contains(l.Id))
-                        .ToListAsync();
-                }
-                else
-                {
-                    ViewBag.UptownLocations = new List<DeliveryLocation>();
-                }
+                return RedirectToAction(nameof(Index));
             }
 
-            return View(activeOrder);
+            ViewBag.SelectedDate = parsedDate.ToString("yyyy-MM-dd");
+            return View("Index");
+        }
+
+        [HttpGet("{*invalidPath}")]
+        public IActionResult Fallback()
+        {
+            return RedirectToAction(nameof(Index));
+        }
+
+        private static bool TryParseUrlDate(string input, out DateTime parsedDate)
+        {
+            string[] formats = { "dd-MMM-yyyy", "d-MMM-yyyy", "yyyy-MM-dd" };
+            return DateTime.TryParseExact(
+                input,
+                formats,
+                System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None,
+                out parsedDate);
         }
 
         [HttpGet("Index")]
         public IActionResult IndexRedirect()
         {
             return RedirectToAction(nameof(Index));
+        }
+
+        [HttpGet("CalendarOrders")]
+        public async Task<IActionResult> CalendarOrders(string start, string end)
+        {
+            if (!DateTime.TryParseExact(start, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.None, out var startDate) ||
+                !DateTime.TryParseExact(end, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.None, out var endDate))
+            {
+                return BadRequest("Invalid start or end date.");
+            }
+
+            var startUtc = DateTime.SpecifyKind(startDate.Date, DateTimeKind.Utc);
+            var endUtc = DateTime.SpecifyKind(endDate.Date, DateTimeKind.Utc);
+
+            var orders = await _context.AdminFoodOrders
+                .AsNoTracking()
+                .Where(o => o.DeliveryDate >= startUtc && o.DeliveryDate < endUtc)
+                .OrderBy(o => o.DeliveryDate)
+                .Select(o => new
+                {
+                    o.Id,
+                    o.DeliveryDate,
+                    o.Price,
+                    o.IsCancelled
+                })
+                .ToListAsync();
+
+            var events = orders.Select(o => new
+            {
+                id = o.Id.ToString(),
+                title = "Food Menu",
+                start = o.DeliveryDate.ToString("yyyy-MM-dd"),
+                allDay = true,
+                extendedProps = new
+                {
+                    orderId = o.Id,
+                    price = o.Price,
+                    isCancelled = o.IsCancelled
+                }
+            });
+
+            return Json(events);
+        }
+
+        [HttpGet("OrderDetails/{id:int}")]
+        public async Task<IActionResult> OrderDetails(int id)
+        {
+            var order = await _context.AdminFoodOrders
+                .AsNoTracking()
+                .Include(o => o.Items)
+                .FirstOrDefaultAsync(o => o.Id == id);
+
+            if (order == null)
+            {
+                return NotFound();
+            }
+
+            return await BuildOrderDetailsPartial(order);
+        }
+
+        [HttpGet("OrderDetailsByDate/{date}")]
+        public async Task<IActionResult> OrderDetailsByDate(string date)
+        {
+            if (!TryParseUrlDate(date, out var parsedDate))
+            {
+                return BadRequest("Invalid date.");
+            }
+
+            var dayStartUtc = DateTime.SpecifyKind(parsedDate.Date, DateTimeKind.Utc);
+            var dayEndUtc = dayStartUtc.AddDays(1);
+
+            var order = await _context.AdminFoodOrders
+                .AsNoTracking()
+                .Include(o => o.Items)
+                .Where(o => o.DeliveryDate >= dayStartUtc && o.DeliveryDate < dayEndUtc)
+                .OrderByDescending(o => o.Id)
+                .FirstOrDefaultAsync();
+
+            if (order == null)
+            {
+                return NotFound();
+            }
+
+            return await BuildOrderDetailsPartial(order);
+        }
+
+        private async Task<IActionResult> BuildOrderDetailsPartial(AdminFoodOrder order)
+        {
+            if (order.MaxOrders.HasValue)
+            {
+                var totalOrdered = await _context.CustomerFoodOrders
+                    .AsNoTracking()
+                    .CountAsync(o => o.AdminFoodOrderId == order.Id);
+                ViewBag.RemainingOrders = Math.Max(0, order.MaxOrders.Value - totalOrdered);
+            }
+
+            if (order.DeliveryLocationIds != null && order.DeliveryLocationIds.Any())
+            {
+                ViewBag.UptownLocations = await _context.DeliveryLocations
+                    .AsNoTracking()
+                    .Where(l => order.DeliveryLocationIds.Contains(l.Id))
+                    .ToListAsync();
+            }
+            else
+            {
+                ViewBag.UptownLocations = new List<DeliveryLocation>();
+            }
+
+            return PartialView("_FoodOrderDetails", order);
         }
 
         [HttpPost("Checkout")]
@@ -71,6 +182,15 @@ namespace EcommerceStore.Controllers
                 if (adminOrder == null || adminOrder.IsCancelled) 
                 {
                     TempData["Error"] = "This food order is no longer available.";
+                    return RedirectToAction(nameof(Index));
+                }
+
+                var windowHours = adminOrder.OrderingWindowHours > 0 ? adminOrder.OrderingWindowHours : 24;
+                var opensAtUtc = adminOrder.OrderingOpensAt
+                    ?? DateTime.SpecifyKind(adminOrder.DeliveryDate.Date, DateTimeKind.Local).AddHours(-windowHours).ToUniversalTime();
+                if (DateTime.UtcNow < opensAtUtc)
+                {
+                    TempData["Error"] = $"Ordering for this menu opens on {opensAtUtc.ToLocalTime():MMMM dd, yyyy 'at' h:mm tt}.";
                     return RedirectToAction(nameof(Index));
                 }
 

@@ -1,0 +1,47 @@
+@model string?
+@inject EcommerceStore.Data.ApplicationDbContext DbContext
+
+@{
+    var message = !string.IsNullOrWhiteSpace(Model)
+        ? Model
+        : ViewData["TrackingMessage"] as string;
+
+    if (string.IsNullOrWhiteSpace(message))
+    {
+        var count = DbContext.TrackingBannerMessages.Count(m => m.IsActive);
+        if (count > 0)
+        {
+            var skip = Random.Shared.Next(count);
+            message = DbContext.TrackingBannerMessages
+                .Where(m => m.IsActive)
+                .OrderBy(m => m.Id)
+                .Skip(skip)
+                .Select(m => m.Message)
+                .FirstOrDefault();
+        }
+    }
+}
+
+@if (!string.IsNullOrWhiteSpace(message))
+{
+    <div id="trackingRandomBanner"
+         class="alert alert-success border border-success-subtle shadow-sm rounded-4 d-flex flex-wrap align-items-center justify-content-between gap-2 py-3 px-4 mb-3"
+         role="status"
+         style="background: linear-gradient(135deg, #ecfdf5, #f0f9ff); color: #065f46;">
+        <div class="d-flex align-items-center gap-2">
+            <i class="bi bi-heart-fill text-danger fs-5 flex-shrink-0"></i>
+            <span id="trackingRandomBannerText" class="fw-semibold fs-5" style="transition: opacity 0.35s ease;">@message</span>
+        </div>
+        <div class="d-flex align-items-center gap-2 flex-shrink-0 ms-auto">
+            <span id="trackingBannerWeather"
+                  class="badge rounded-pill bg-white text-dark border border-secondary-subtle shadow-sm fw-semibold d-none align-items-center gap-1 px-3 py-2"
+                  style="font-size: 0.85rem;"
+                  title="Current Charlotte, NC weather"></span>
+            <span id="trackingRandomBannerTimer"
+                  class="badge rounded-pill bg-white text-success border border-success-subtle shadow-sm fw-bold fs-6 flex-shrink-0"
+                  style="min-width: 38px; font-variant-numeric: tabular-nums;"
+                  title="Next message countdown">10</span>
+        </div>
+    </div>
+    <script src="~/js/Shared/RandomMessageBanner.js" asp-append-version="true"></script>
+}

@@ -14,6 +14,13 @@ namespace EcommerceStore.Models
         [Display(Name = "Food Delivery Date")]
         public DateTime DeliveryDate { get; set; }
 
+        [Display(Name = "Ordering Window (Hours Early)")]
+        [Range(1, 100, ErrorMessage = "Ordering window must be between 1 and 100 hours.")]
+        public int OrderingWindowHours { get; set; } = 24;
+
+        [Display(Name = "Ordering Opens On (Date & Time)")]
+        public DateTime? OrderingOpensAt { get; set; }
+
         [Display(Name = "Lunch Menu")]
         public string? Menu { get; set; }
 

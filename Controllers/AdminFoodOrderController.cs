@@ -118,10 +118,17 @@ namespace EcommerceStore.Controllers
                 .OrderBy(l => l.Name)
                 .ToListAsync();
 
+            var windowHours = order.OrderingWindowHours > 0 ? order.OrderingWindowHours : 24;
+            var opensAtLocal = order.OrderingOpensAt.HasValue
+                ? order.OrderingOpensAt.Value.ToLocalTime()
+                : order.DeliveryDate.Date.AddHours(-windowHours);
+
             var model = new EditFoodOrderViewModel
             {
                 Id = order.Id,
-                DeliveryDate = order.DeliveryDate.ToLocalTime(),
+                DeliveryDate = order.DeliveryDate.Date,
+                OrderingWindowHours = windowHours,
+                OrderingOpensAt = opensAtLocal,
                 Menu = order.Menu,
                 Price = order.Price,
                 DeliveryCharge = order.DeliveryCharge,
@@ -129,8 +136,8 @@ namespace EcommerceStore.Controllers
                 IsUptownDeliveryAvailable = order.IsUptownDeliveryAvailable,
                 Comments = order.Comments,
                 MaxOrders = order.MaxOrders,
-                AlaCarteItems = order.Items.Where(i => i.Category != "Beverage").Select(i => new FoodMenuItemViewModel { Name = i.Name, Price = i.Price }).ToList(),
-                BeverageItems = order.Items.Where(i => i.Category == "Beverage").Select(i => new FoodMenuItemViewModel { Name = i.Name, Price = i.Price }).ToList(),
+                AlaCarteItems = order.Items.Where(i => i.Category != "Beverage").Select(i => new FoodMenuItemViewModel { Name = i.Name, Description = i.Description, Price = i.Price }).ToList(),
+                BeverageItems = order.Items.Where(i => i.Category == "Beverage").Select(i => new FoodMenuItemViewModel { Name = i.Name, Description = i.Description, Price = i.Price }).ToList(),
                 AvailableDeliveryLocations = locations,
                 SelectedDeliveryLocationIds = order.DeliveryLocationIds ?? new List<int>(),
                 AddTaxToCustomers = order.AddTaxToCustomers,
@@ -166,7 +173,9 @@ namespace EcommerceStore.Controllers
                 var order = await _context.AdminFoodOrders.Include(o => o.Items).FirstOrDefaultAsync(o => o.Id == id);
                 if (order == null) return NotFound();
 
-                order.DeliveryDate = DateTime.SpecifyKind(model.DeliveryDate, DateTimeKind.Utc);
+                order.DeliveryDate = DateTime.SpecifyKind(model.DeliveryDate.Date, DateTimeKind.Utc);
+                order.OrderingWindowHours = Math.Clamp(model.OrderingWindowHours, 1, 100);
+                order.OrderingOpensAt = ResolveOrderingOpensAtUtc(model.DeliveryDate, order.OrderingWindowHours, model.OrderingOpensAt);
                 order.Menu = model.Menu;
                 order.Price = model.Price;
                 order.DeliveryCharge = model.DeliveryCharge;
@@ -186,7 +195,7 @@ namespace EcommerceStore.Controllers
                     foreach (var item in model.AlaCarteItems)
                     {
                         if (string.IsNullOrWhiteSpace(item.Name) && !item.Price.HasValue) continue;
-                        order.Items.Add(new AdminFoodOrderItem { Name = item.Name, Price = item.Price, Category = "AlaCarte" });
+                        order.Items.Add(new AdminFoodOrderItem { Name = item.Name, Description = item.Description, Price = item.Price, Category = "AlaCarte" });
                     }
                 }
 
@@ -195,7 +204,7 @@ namespace EcommerceStore.Controllers
                     foreach (var item in model.BeverageItems)
                     {
                         if (string.IsNullOrWhiteSpace(item.Name) && !item.Price.HasValue) continue;
-                        order.Items.Add(new AdminFoodOrderItem { Name = item.Name, Price = item.Price, Category = "Beverage" });
+                        order.Items.Add(new AdminFoodOrderItem { Name = item.Name, Description = item.Description, Price = item.Price, Category = "Beverage" });
                     }
                 }
 
@@ -223,6 +232,8 @@ namespace EcommerceStore.Controllers
             var model = new FoodOrderViewModel
             {
                 DeliveryDate = DateTime.Today,
+                OrderingWindowHours = 24,
+                OrderingOpensAt = DateTime.Today.AddHours(-24),
                 IsHomeDeliveryAvailable = false,
                 IsUptownDeliveryAvailable = true,
                 AddTaxToCustomers = true,
@@ -251,9 +262,12 @@ namespace EcommerceStore.Controllers
 
             if (ModelState.IsValid)
             {
+                var windowHours = Math.Clamp(model.OrderingWindowHours, 1, 100);
                 var adminFoodOrder = new AdminFoodOrder
                 {
-                    DeliveryDate = DateTime.SpecifyKind(model.DeliveryDate, DateTimeKind.Utc),
+                    DeliveryDate = DateTime.SpecifyKind(model.DeliveryDate.Date, DateTimeKind.Utc),
+                    OrderingWindowHours = windowHours,
+                    OrderingOpensAt = ResolveOrderingOpensAtUtc(model.DeliveryDate, windowHours, model.OrderingOpensAt),
                     Menu = model.Menu,
                     Price = model.Price,
                     DeliveryCharge = model.DeliveryCharge,
@@ -318,6 +332,7 @@ namespace EcommerceStore.Controllers
                         adminFoodOrder.Items.Add(new AdminFoodOrderItem
                         {
                             Name = item.Name,
+                            Description = item.Description,
                             Price = item.Price,
                             Category = "AlaCarte"
                         });
@@ -334,15 +349,20 @@ namespace EcommerceStore.Controllers
                         adminFoodOrder.Items.Add(new AdminFoodOrderItem
                         {
                             Name = item.Name,
+                            Description = item.Description,
                             Price = item.Price,
                             Category = "Beverage"
                         });
                     }
                 }
 
-                // Cancel all previous active orders
-                var activeOrders = await _context.AdminFoodOrders.Where(o => !o.IsCancelled).ToListAsync();
-                foreach (var activeOrder in activeOrders)
+                // Only cancel previous active orders for the same DeliveryDate (so admin can schedule multiple days ahead)
+                var dayStartUtc = DateTime.SpecifyKind(model.DeliveryDate.Date, DateTimeKind.Utc);
+                var dayEndUtc = dayStartUtc.AddDays(1);
+                var sameDayActiveOrders = await _context.AdminFoodOrders
+                    .Where(o => !o.IsCancelled && o.DeliveryDate >= dayStartUtc && o.DeliveryDate < dayEndUtc)
+                    .ToListAsync();
+                foreach (var activeOrder in sameDayActiveOrders)
                 {
                     activeOrder.IsCancelled = true;
                 }
@@ -360,6 +380,18 @@ namespace EcommerceStore.Controllers
                 .ToListAsync();
 
             return View(model);
+        }
+
+        private static DateTime ResolveOrderingOpensAtUtc(DateTime deliveryDate, int windowHours, DateTime? customOpensAtLocal)
+        {
+            if (customOpensAtLocal.HasValue)
+            {
+                return DateTime.SpecifyKind(customOpensAtLocal.Value, DateTimeKind.Local).ToUniversalTime();
+            }
+
+            return DateTime.SpecifyKind(deliveryDate.Date, DateTimeKind.Local)
+                .AddHours(-windowHours)
+                .ToUniversalTime();
         }
     }
 }

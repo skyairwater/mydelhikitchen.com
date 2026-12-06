@@ -65,6 +65,12 @@ namespace EcommerceStore.Migrations
                     b.Property<string>("Menu")
                         .HasColumnType("text");
 
+                    b.Property<DateTime?>("OrderingOpensAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("OrderingWindowHours")
+                        .HasColumnType("integer");
+
                     b.PrimitiveCollection<List<string>>("PhotoPaths")
                         .IsRequired()
                         .HasColumnType("text[]");
@@ -94,6 +100,10 @@ namespace EcommerceStore.Migrations
                     b.Property<string>("Category")
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
 
                     b.Property<string>("Name")
                         .HasMaxLength(500)
@@ -469,6 +479,27 @@ namespace EcommerceStore.Migrations
                     b.HasIndex("CategoryId");
 
                     b.ToTable("Products");
+                });
+
+            modelBuilder.Entity("EcommerceStore.Models.TrackingBannerMessage", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Message")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("TrackingBannerMessages");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRole", b =>

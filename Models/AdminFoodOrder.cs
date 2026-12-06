@@ -21,5 +21,7 @@ namespace EcommerceStore.Models
         public List<int> DeliveryLocationIds { get; set; } = new List<int>();
         public bool AddTaxToCustomers { get; set; } = true;
         public decimal TaxPercentage { get; set; } = 9.25m;
+        public int OrderingWindowHours { get; set; } = 24;
+        public DateTime? OrderingOpensAt { get; set; }
     }
 }

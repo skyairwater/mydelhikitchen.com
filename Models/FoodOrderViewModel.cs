@@ -11,6 +11,9 @@ namespace EcommerceStore.Models
         [MaxLength(500)]
         public string? Name { get; set; }
 
+        [MaxLength(1000)]
+        public string? Description { get; set; }
+
         [DataType(DataType.Currency)]
         public decimal? Price { get; set; }
     }
@@ -22,6 +25,13 @@ namespace EcommerceStore.Models
         [DisplayFormat(DataFormatString = "{0:MM/dd/yyyy}", ApplyFormatInEditMode = true)]
         [Display(Name = "Food Delivery Date")]
         public DateTime DeliveryDate { get; set; } = DateTime.Today;
+
+        [Display(Name = "Ordering Window (Hours Early)")]
+        [Range(1, 100, ErrorMessage = "Ordering window must be between 1 and 100 hours.")]
+        public int OrderingWindowHours { get; set; } = 24;
+
+        [Display(Name = "Ordering Opens On (Date & Time)")]
+        public DateTime? OrderingOpensAt { get; set; }
 
         [Required]
         [Display(Name = "Lunch Menu")]

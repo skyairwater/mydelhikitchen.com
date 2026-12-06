@@ -1,0 +1,484 @@
+@model EcommerceStore.Models.AdminFoodOrder
+
+@{
+    var beverageList = Model.Items?.Where(i => i.Category == "Beverage").ToList() ?? new List<EcommerceStore.Models.AdminFoodOrderItem>();
+    var alaCarteList = Model.Items?.Where(i => i.Category != "Beverage").ToList() ?? new List<EcommerceStore.Models.AdminFoodOrderItem>();
+    var uptownLocs = ViewBag.UptownLocations as List<EcommerceStore.Models.DeliveryLocation> ?? new List<EcommerceStore.Models.DeliveryLocation>();
+    var hasUptown = Model.IsUptownDeliveryAvailable && uptownLocs.Any();
+    var hasHome = Model.IsHomeDeliveryAvailable;
+
+    int? remainingOrders = ViewBag.RemainingOrders != null ? (int)ViewBag.RemainingOrders : (int?)null;
+    bool isSoldOut = remainingOrders.HasValue && remainingOrders.Value <= 0;
+
+    int windowHours = Model.OrderingWindowHours > 0 ? Model.OrderingWindowHours : 24;
+    DateTime opensAtUtc = Model.OrderingOpensAt
+        ?? DateTime.SpecifyKind(Model.DeliveryDate.Date, DateTimeKind.Local).AddHours(-windowHours).ToUniversalTime();
+    DateTime opensAtLocal = opensAtUtc.ToLocalTime();
+    bool isNotOpenYet = !Model.IsCancelled && DateTime.UtcNow < opensAtUtc;
+
+    bool canOrder = !Model.IsCancelled && !isSoldOut && !isNotOpenYet;
+}
+
+<div class="food-order-details-root"
+     data-order-id="@Model.Id"
+     data-date-formatted="@Model.DeliveryDate.ToString("dddd, MMMM d, yyyy")"
+     data-is-cancelled="@Model.IsCancelled.ToString().ToLowerInvariant()"
+     data-has-max-orders="@Model.MaxOrders.HasValue.ToString().ToLowerInvariant()"
+     data-remaining-orders="@(remainingOrders.HasValue ? Math.Max(0, remainingOrders.Value).ToString() : "")">
+
+    <!-- Status Badges Template (moved into card header by Index.js) -->
+    <template class="food-status-badges-template">
+        @if (Model.IsCancelled)
+        {
+            <span class="badge bg-secondary rounded-pill px-3 py-2">Closed / Past Order</span>
+        }
+        else if (isNotOpenYet)
+        {
+            <span class="badge bg-warning text-dark rounded-pill px-3 py-2"><i class="bi bi-clock me-1"></i>Opens @opensAtLocal.ToString("MMM d, h:mm tt")</span>
+        }
+        else if (isSoldOut)
+        {
+            <span class="badge bg-danger rounded-pill px-3 py-2"><i class="bi bi-x-circle me-1"></i>Sold Out</span>
+        }
+        else
+        {
+            <span class="badge bg-success rounded-pill px-3 py-2"><i class="bi bi-check-circle me-1"></i>Active Menu</span>
+        }
+
+        @if (Model.MaxOrders.HasValue)
+        {
+            <div class="live-viewer-stats rounded-pill border shadow-sm px-3 py-1 d-inline-flex align-items-center" id="viewer-badge" style="font-size: 0.85rem;">
+                <span class="status-pulse me-2"></span>
+                <span id="viewer-count">...</span> <span id="viewer-text" class="ms-1">Users watching</span>
+            </div>
+            @if (remainingOrders.HasValue)
+            {
+                var rem = Math.Max(0, remainingOrders.Value);
+                var remainingClass = rem > 5 ? "bg-info text-dark border-info-subtle" : "bg-danger text-white border-danger";
+                <span class="badge @remainingClass rounded-pill px-3 py-2 shadow-sm border">
+                    <i class="bi bi-hourglass-split me-1"></i> Remaining: @rem
+                </span>
+            }
+        }
+    </template>
+
+    <div class="row g-4 position-relative">
+        <!-- Left Column: Food Menu, Beverages, A la Carte & Photos (stacked one below the other) -->
+        <div class="col-lg-7">
+            <!-- Lunch Menu -->
+            <div class="card shadow-sm border-0 rounded-4 overflow-hidden mb-4">
+                <div class="card-header bg-primary text-white py-2 px-3 border-0 shadow-sm">
+                    <h5 class="card-title mb-0 fw-bold">
+                        <i class="bi bi-card-list me-2" style="color: var(--accent-color);"></i> Lunch Menu
+                    </h5>
+                </div>
+                <div class="card-body p-3 p-md-4">
+                    <div class="menu-content" style="font-size: 1.05rem; line-height: 1.75;">
+                        @if (!string.IsNullOrWhiteSpace(Model.Menu))
+                        {
+                            @Html.Raw(Model.Menu)
+                        }
+                        else
+                        {
+                            <p class="text-muted fst-italic mb-0">No menu description provided by the chef.</p>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            <!-- Beverages -->
+            @if (beverageList.Any())
+            {
+                <div class="card shadow-sm border-0 rounded-4 overflow-hidden mb-4">
+                    <div class="card-header bg-primary text-white py-2 px-3 border-0 shadow-sm">
+                        <h5 class="card-title mb-0 fw-bold">
+                            <i class="bi bi-cup-straw me-2" style="color: var(--accent-color);"></i> Beverages
+                        </h5>
+                    </div>
+                    <div class="card-body p-3 p-md-4">
+                        <ul class="list-group list-group-flush rounded-3 border mb-0">
+                            @foreach (var item in beverageList)
+                            {
+                                <li class="list-group-item d-flex justify-content-between align-items-start gap-2 bg-light py-2 px-3">
+                                    <div>
+                                        <span class="fw-semibold text-dark d-block">@item.Name</span>
+                                        @if (!string.IsNullOrWhiteSpace(item.Description))
+                                        {
+                                            <small class="text-muted d-block mt-1">@item.Description</small>
+                                        }
+                                    </div>
+                                    @if (item.Price.HasValue)
+                                    {
+                                        <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 rounded-pill px-2 py-1 flex-shrink-0">
+                                            @item.Price.Value.ToString("C")
+                                        </span>
+                                    }
+                                </li>
+                            }
+                        </ul>
+                    </div>
+                </div>
+            }
+
+            <!-- A la Carte Selection -->
+            @if (alaCarteList.Any())
+            {
+                <div class="card shadow-sm border-0 rounded-4 overflow-hidden mb-4">
+                    <div class="card-header bg-primary text-white py-2 px-3 border-0 shadow-sm">
+                        <h5 class="card-title mb-0 fw-bold">
+                            <i class="bi bi-basket2-fill me-2" style="color: var(--accent-color);"></i> A la Carte
+                        </h5>
+                    </div>
+                    <div class="card-body p-3 p-md-4">
+                        <ul class="list-group list-group-flush rounded-3 border mb-0">
+                            @foreach (var item in alaCarteList)
+                            {
+                                <li class="list-group-item d-flex justify-content-between align-items-start gap-2 bg-light py-2 px-3">
+                                    <div>
+                                        <span class="fw-semibold text-dark d-block">@item.Name</span>
+                                        @if (!string.IsNullOrWhiteSpace(item.Description))
+                                        {
+                                            <small class="text-muted d-block mt-1">@item.Description</small>
+                                        }
+                                    </div>
+                                    @if (item.Price.HasValue)
+                                    {
+                                        <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 rounded-pill px-2 py-1 flex-shrink-0">
+                                            @item.Price.Value.ToString("C")
+                                        </span>
+                                    }
+                                </li>
+                            }
+                        </ul>
+                    </div>
+                </div>
+            }
+
+            <!-- Carousel for Images -->
+            @if (Model.PhotoPaths != null && Model.PhotoPaths.Any())
+            {
+                <div class="card shadow-sm border-0 rounded-4 overflow-hidden mb-4">
+                    <div id="foodCarousel" class="carousel slide carousel-fade shadow-sm" data-bs-ride="carousel">
+                        @if (Model.PhotoPaths.Count > 1)
+                        {
+                            <div class="carousel-indicators mb-2">
+                                @for (int i = 0; i < Model.PhotoPaths.Count; i++)
+                                {
+                                    <button type="button" data-bs-target="#foodCarousel" data-bs-slide-to="@i" class="@(i == 0 ? "active" : "")"></button>
+                                }
+                            </div>
+                        }
+                        <div class="carousel-inner bg-dark">
+                            @for (int i = 0; i < Model.PhotoPaths.Count; i++)
+                            {
+                                <div class="carousel-item @(i == 0 ? "active" : "")">
+                                    <img src="@Model.PhotoPaths[i]" class="d-block w-100" alt="Food preview @(i + 1)" style="object-fit: contain; max-height: 450px; width: 100%;" />
+                                </div>
+                            }
+                        </div>
+                        @if (Model.PhotoPaths.Count > 1)
+                        {
+                            <button class="carousel-control-prev" type="button" data-bs-target="#foodCarousel" data-bs-slide="prev">
+                                <span class="carousel-control-prev-icon p-3 bg-dark bg-opacity-50 rounded-circle shadow" aria-hidden="true"></span>
+                                <span class="visually-hidden">Previous</span>
+                            </button>
+                            <button class="carousel-control-next" type="button" data-bs-target="#foodCarousel" data-bs-slide="next">
+                                <span class="carousel-control-next-icon p-3 bg-dark bg-opacity-50 rounded-circle shadow" aria-hidden="true"></span>
+                                <span class="visually-hidden">Next</span>
+                            </button>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+
+        <!-- Right Column: Order Details (all quantity selectors & pricing summary) -->
+        <div class="col-lg-5">
+            <div class="card shadow-sm border-0 rounded-4 overflow-hidden">
+                <div class="card-header bg-primary text-white py-2 px-3 border-0 text-center">
+                    <h5 class="fw-bold mb-0">Order Details</h5>
+                </div>
+                <div class="card-body p-3 p-md-4">
+                    <!-- Main Lunch Quantity Selector -->
+                    <div class="d-flex justify-content-between align-items-center gap-2 pb-3 mb-3 border-bottom">
+                        <div class="flex-grow-1 pe-2">
+                            <label for="quantity" class="fw-bold text-dark mb-0 d-block">
+                                Lunch Package <span class="badge bg-light text-dark border ms-1" id="lunchQtyBadge">1x</span>
+                            </label>
+                            <small class="text-muted">
+                                <span id="basePriceDisplay" data-base-price="@Model.Price">@Model.Price.ToString("C")</span> / unit
+                            </small>
+                        </div>
+                        <div style="width: 96px;" class="flex-shrink-0">
+                            <div class="input-group input-group-sm">
+                                <button class="btn btn-outline-secondary px-2" type="button" id="btnMainQtyMinus" @(canOrder ? "" : "disabled")><i class="bi bi-dash"></i></button>
+                                <input type="number" id="quantity" class="form-control border-secondary-subtle text-center fw-bold px-1" min="1" value="1" required style="background-color: white;" @(canOrder ? "" : "disabled") />
+                                <button class="btn btn-outline-secondary px-2" type="button" id="btnMainQtyPlus" @(canOrder ? "" : "disabled")><i class="bi bi-plus"></i></button>
+                            </div>
+                        </div>
+                        <span class="fw-bold text-dark text-end flex-shrink-0" id="lunchTotalDisplay" style="min-width: 68px;">@Model.Price.ToString("C")</span>
+                    </div>
+
+                    <!-- Beverages Quantity Selectors -->
+                    @if (beverageList.Any())
+                    {
+                        <div class="mb-3 pb-3 border-bottom">
+                            <h6 class="fw-bold text-secondary text-uppercase tracking-wider small mb-2">
+                                <i class="bi bi-cup-straw me-1"></i>Beverages
+                            </h6>
+                            <div class="d-flex flex-column gap-2">
+                                @foreach (var item in beverageList)
+                                {
+                                    <div class="d-flex justify-content-between align-items-center gap-2 ala-carte-item"
+                                         data-id="@item.Id" data-name="@item.Name" data-price="@(item.Price ?? 0)">
+                                        <div class="small flex-grow-1 pe-2">
+                                            <span class="fw-semibold text-dark d-block">@item.Name</span>
+                                            @if (item.Price.HasValue)
+                                            {
+                                                <span class="text-muted">@item.Price.Value.ToString("C") / unit</span>
+                                            }
+                                        </div>
+                                        <div style="width: 96px;" class="flex-shrink-0">
+                                            <div class="input-group input-group-sm">
+                                                <button class="btn btn-outline-secondary btn-minus px-2" type="button" @(canOrder ? "" : "disabled")><i class="bi bi-dash"></i></button>
+                                                <input type="number" class="form-control text-center fw-bold ala-carte-qty px-1" value="0" min="0" readonly style="background-color: white;" name="AlaCarte[@item.Id]" />
+                                                <button class="btn btn-outline-secondary btn-plus px-2" type="button" @(canOrder ? "" : "disabled")><i class="bi bi-plus"></i></button>
+                                            </div>
+                                        </div>
+                                        <span class="fw-bold text-muted text-end flex-shrink-0 ala-carte-line-total" style="min-width: 68px;">$0.00</span>
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    }
+
+                    <!-- A la Carte Quantity Selectors -->
+                    @if (alaCarteList.Any())
+                    {
+                        <div class="mb-3 pb-3 border-bottom">
+                            <h6 class="fw-bold text-secondary text-uppercase tracking-wider small mb-2">
+                                <i class="bi bi-basket2-fill me-1"></i>A la Carte
+                            </h6>
+                            <div class="d-flex flex-column gap-2">
+                                @foreach (var item in alaCarteList)
+                                {
+                                    <div class="d-flex justify-content-between align-items-center gap-2 ala-carte-item"
+                                         data-id="@item.Id" data-name="@item.Name" data-price="@(item.Price ?? 0)">
+                                        <div class="small flex-grow-1 pe-2">
+                                            <span class="fw-semibold text-dark d-block">@item.Name</span>
+                                            @if (item.Price.HasValue)
+                                            {
+                                                <span class="text-muted">@item.Price.Value.ToString("C") / unit</span>
+                                            }
+                                        </div>
+                                        <div style="width: 96px;" class="flex-shrink-0">
+                                            <div class="input-group input-group-sm">
+                                                <button class="btn btn-outline-secondary btn-minus px-2" type="button" @(canOrder ? "" : "disabled")><i class="bi bi-dash"></i></button>
+                                                <input type="number" class="form-control text-center fw-bold ala-carte-qty px-1" value="0" min="0" readonly style="background-color: white;" name="AlaCarte[@item.Id]" />
+                                                <button class="btn btn-outline-secondary btn-plus px-2" type="button" @(canOrder ? "" : "disabled")><i class="bi bi-plus"></i></button>
+                                            </div>
+                                        </div>
+                                        <span class="fw-bold text-muted text-end flex-shrink-0 ala-carte-line-total" style="min-width: 68px;">$0.00</span>
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    }
+
+                    @if (Model.DeliveryCharge > 0)
+                    {
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="text-secondary fw-semibold">Delivery Charge</span>
+                            <span class="fw-bold text-success" id="deliveryChargeDisplay" data-delivery="@Model.DeliveryCharge">@Model.DeliveryCharge.ToString("C")</span>
+                        </div>
+                    }
+                    else
+                    {
+                        <span id="deliveryChargeDisplay" data-delivery="0" class="d-none"></span>
+                    }
+
+                    @if (Model.AddTaxToCustomers)
+                    {
+                        <div class="d-flex justify-content-between align-items-center mb-2" id="taxRow">
+                            <span class="text-secondary fw-semibold">Sales Tax (@Model.TaxPercentage%)</span>
+                            <span class="fw-bold text-dark" id="taxDisplay" data-tax-rate="@Model.TaxPercentage">$0.00</span>
+                        </div>
+                    }
+                    else
+                    {
+                        <span id="taxDisplay" data-tax-rate="0" class="d-none"></span>
+                    }
+
+                    <div class="d-flex justify-content-between align-items-center pt-2 mt-2 border-top mb-3">
+                        <span class="text-dark fs-5 fw-bold">Total Estimate</span>
+                        <span class="fs-4 fw-bold text-primary" id="grandTotalDisplay">$0.00</span>
+                    </div>
+
+                    @if (!string.IsNullOrWhiteSpace(Model.Comments))
+                    {
+                        <div class="alert bg-info bg-opacity-10 border border-info border-opacity-25 rounded-3 mb-3 p-3 text-dark shadow-sm">
+                            <h6 class="alert-heading fw-bold text-info-emphasis mb-1 small"><i class="bi bi-chat-quote-fill me-2"></i>Chef's Note</h6>
+                            <p class="mb-0 small" style="line-height: 1.5;">@Model.Comments</p>
+                        </div>
+                    }
+
+                    <div class="mt-2 text-start">
+                        @if (Model.IsCancelled)
+                        {
+                            <div class="alert alert-secondary fw-bold text-center mt-2 p-2 rounded-pill shadow-sm small">
+                                <i class="bi bi-lock-fill me-2"></i> ORDERING CLOSED
+                            </div>
+                            <button type="button" class="btn btn-secondary w-100 shadow rounded-pill fw-bold py-2 mt-2 text-uppercase tracking-wider" disabled>
+                                Ordering Closed <i class="bi bi-slash-circle ms-1 align-middle"></i>
+                            </button>
+                        }
+                        else if (isNotOpenYet)
+                        {
+                            <div class="alert alert-warning text-dark text-center mt-2 p-3 rounded-4 shadow-sm small">
+                                <i class="bi bi-clock-history me-1"></i>
+                                <strong>Ordering opens on</strong><br />
+                                @opensAtLocal.ToString("dddd, MMMM d, yyyy 'at' h:mm tt")
+                            </div>
+                            <button type="button" class="btn btn-secondary w-100 shadow rounded-pill fw-bold py-2 mt-2 text-uppercase tracking-wider" disabled>
+                                Ordering Not Open Yet <i class="bi bi-clock ms-1 align-middle"></i>
+                            </button>
+                        }
+                        else if (isSoldOut)
+                        {
+                            <div class="alert alert-danger fw-bold text-center mt-2 p-2 rounded-pill shadow-sm small">
+                                <i class="bi bi-x-circle-fill me-2"></i> SOLD OUT
+                            </div>
+                            <button type="button" class="btn btn-secondary w-100 shadow rounded-pill fw-bold py-2 mt-2 text-uppercase tracking-wider" disabled>
+                                Sold Out <i class="bi bi-slash-circle ms-1 align-middle"></i>
+                            </button>
+                        }
+                        else
+                        {
+                            <button type="button" class="btn btn-primary w-100 shadow rounded-pill fw-bold py-2 mt-2 text-uppercase tracking-wider transition-all" id="btnOrderNow" data-admin-order-id="@Model.Id">
+                                Proceed to Order <i class="bi bi-arrow-down-short ms-1 fs-5 align-middle"></i>
+                            </button>
+                            <div class="text-center mt-2 text-danger opacity-75 fw-semibold small" style="font-size: 0.8rem;">
+                                <i class="bi bi-info-circle-fill me-1"></i> Food once ordered cannot be cancelled
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    @if (canOrder)
+    {
+        <!-- Inline Complete Food Order Section at Bottom -->
+        <div class="row justify-content-center mt-4 pt-3" id="completeOrderSection" style="display: none;">
+            <div class="col-lg-8">
+                <div class="card shadow-lg border-0 rounded-4 overflow-hidden">
+                    <div class="card-header bg-primary text-white py-3 px-4 border-0 text-center">
+                        <h4 class="fw-bold mb-0"><i class="bi bi-bag-check-fill me-2" style="color: var(--accent-color);"></i>Complete Food Order</h4>
+                    </div>
+                    <form asp-controller="Food" asp-action="Checkout" method="post" id="food-checkout-form" autocomplete="on">
+                        <div class="card-body p-4 p-md-5">
+                            <div class="alert alert-success d-flex align-items-center mb-3">
+                                <i class="bi bi-cash-coin fs-4 me-3"></i>
+                                <div>You can pay cash or zelle to Pinki Basra <strong>980.370.1091</strong></div>
+                            </div>
+                            <div class="alert alert-info d-flex align-items-center mb-4">
+                                <i class="bi bi-geo-alt-fill fs-4 me-3 text-primary"></i>
+                                <div>
+                                    Once our driver starts delivery, you will be able to see their live location on our
+                                    <a href="/tracking/food" target="_blank" class="alert-link fw-bold">Live Food Tracking <i class="bi bi-box-arrow-up-right small"></i></a> page.
+                                </div>
+                            </div>
+                            <p class="text-muted">Enter your details below to receive your unique Order ID and confirmation.</p>
+
+                            <div class="mb-3">
+                                <label for="FoodCustomerEmail" class="form-label fw-semibold">
+                                    Email Address <span class="text-muted fw-normal small">(Provide your valid email address, receipt will be sent here)</span>
+                                </label>
+                                <input type="email" name="CustomerEmail" id="FoodCustomerEmail" class="form-control" required placeholder="name@example.com" autocomplete="email">
+                            </div>
+                            <div class="mb-3">
+                                <label for="FoodPhoneNumber" class="form-label fw-semibold">
+                                    Phone Number (US Format) <span class="text-muted fw-normal small">(Please provide your cell number, we will call you in case of any last minute issues)</span>
+                                </label>
+                                <input type="tel" name="PhoneNumber" id="FoodPhoneNumber" class="form-control" required
+                                       placeholder="(555) 555-5555"
+                                       autocomplete="tel"
+                                       pattern="^\(?([0-9]{3})\)?[-. ]?([0-9]{3})[-. ]?([0-9]{4})$"
+                                       title="Please enter a valid US phone number (e.g. (555) 555-5555 or 555-555-5555)">
+                            </div>
+
+                            @if (hasHome && hasUptown)
+                            {
+                                <div class="mb-3">
+                                    <label class="form-label fw-semibold">Delivery Method</label>
+                                    <div class="d-flex gap-4">
+                                        <div class="form-check">
+                                            <input class="form-check-input delivery-type-radio" type="radio" name="DeliveryType" id="deliveryTypeHome" value="Home" checked>
+                                            <label class="form-check-label fw-semibold" for="deliveryTypeHome">
+                                                <i class="bi bi-house-door text-primary me-1"></i>Home Delivery
+                                            </label>
+                                        </div>
+                                        <div class="form-check">
+                                            <input class="form-check-input delivery-type-radio" type="radio" name="DeliveryType" id="deliveryTypeUptown" value="Uptown">
+                                            <label class="form-check-label fw-semibold" for="deliveryTypeUptown">
+                                                <i class="bi bi-buildings text-primary me-1"></i>Uptown Delivery
+                                            </label>
+                                        </div>
+                                    </div>
+                                </div>
+                            }
+                            else if (hasUptown && !hasHome)
+                            {
+                                <input type="hidden" name="DeliveryType" id="deliveryTypeUptown" value="Uptown" />
+                            }
+                            else
+                            {
+                                <input type="hidden" name="DeliveryType" id="deliveryTypeHome" value="Home" />
+                            }
+
+                            <!-- Home Delivery Address input -->
+                            <div class="mb-4" id="homeAddressContainer" style="display: @(hasHome || !hasUptown ? "block" : "none");">
+                                <label for="FoodDeliveryAddress" class="form-label fw-semibold">Delivery Address</label>
+                                <input type="text" name="DeliveryAddress" id="FoodDeliveryAddress" class="form-control" autocomplete="street-address" placeholder="Start typing your address..." @(hasHome || !hasUptown ? "required" : "")>
+                            </div>
+
+                            <!-- Uptown Delivery Location Selection -->
+                            @if (hasUptown)
+                            {
+                                <div class="mb-4" id="uptownLocationContainer" style="display: @(!hasHome ? "block" : "none");">
+                                    <label class="form-label fw-semibold">Select Uptown Delivery Location</label>
+                                    <select class="form-select" id="uptownLocationSelect">
+                                        @foreach (var loc in uptownLocs)
+                                        {
+                                            var optionLabel = string.IsNullOrWhiteSpace(loc.Description)
+                                                ? loc.Name
+                                                : $"{loc.Name} - {loc.Description}";
+                                            <option value="@loc.Name" data-id="@loc.Id" data-name="@loc.Name" data-desc="@(loc.Description ?? "")" data-lat="@loc.Latitude" data-lng="@loc.Longitude">
+                                                @optionLabel
+                                            </option>
+                                        }
+                                    </select>
+                                    <div class="mt-2">
+                                        <a href="javascript:void(0)" class="text-primary fw-bold text-decoration-none view-location-map-btn" id="btnOpenLocationMap">
+                                            <i class="bi bi-geo-alt-fill me-1 text-danger"></i><span id="selectedLocationNameDisplay">@uptownLocs.First().Name</span> (View on Map)
+                                        </a>
+                                    </div>
+                                </div>
+                            }
+
+                            <div id="food-cart-data-container"></div>
+
+                            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 pt-3 border-top">
+                                <button type="button" class="btn btn-outline-secondary rounded-pill px-4" id="btnCancelOrderSection">Cancel</button>
+                                <button type="submit" class="btn btn-primary rounded-pill px-4 px-sm-5 py-2 fw-bold shadow text-nowrap">
+                                    Place Order Now <i class="bi bi-check2-circle ms-1"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    }
+</div>

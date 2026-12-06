@@ -7,38 +7,51 @@
 }
 
 <div class="container-fluid py-4 px-md-4">
-    <!-- Header banner -->
-    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
-        <div>
-            <h2 class="h3 fw-bold mb-1 d-flex align-items-center gap-2">
-                <i class="bi bi-geo-alt-fill text-danger"></i>
-                <span>Live Fleet Tracking</span>
+    <partial name="_RandomMessageBanner" model="@(ViewData["TrackingMessage"] as string)" />
+    <!-- Category Filter Tabs & Active Drivers Badge -->
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3 border-bottom pb-2">
+        <ul class="nav nav-pills align-items-center gap-2 mb-0" id="deliveryCategoryTabs">
+            @if (initialCategory.Equals("All", StringComparison.OrdinalIgnoreCase))
+            {
+                <li class="nav-item">
+                    <button class="nav-link active fw-semibold" data-category="All">
+                        <i class="bi bi-grid-fill me-1"></i> All Drivers (<span id="countAll">0</span>)
+                    </button>
+                </li>
+            }
+            @if (!initialCategory.Equals("Grocery", StringComparison.OrdinalIgnoreCase))
+            {
+                <li class="nav-item">
+                    <button class="nav-link @(initialCategory.Equals("Food", StringComparison.OrdinalIgnoreCase) ? "active" : "") fw-semibold text-warning-emphasis" data-category="Food">
+                        <i class="bi bi-car-front-fill me-1 text-danger"></i> 🚗 Food Delivery (<span id="countFood">0</span>)
+                    </button>
+                </li>
+            }
+            @if (!initialCategory.Equals("Food", StringComparison.OrdinalIgnoreCase))
+            {
+                <li class="nav-item">
+                    <button class="nav-link @(initialCategory.Equals("Grocery", StringComparison.OrdinalIgnoreCase) ? "active" : "") fw-semibold text-success" data-category="Grocery">
+                        <i class="bi bi-basket-fill me-1 text-success"></i> 🛒 Grocery Delivery (<span id="countGrocery">0</span>)
+                    </button>
+                </li>
+            }
+            <li class="nav-item ms-1">
                 <span id="activeCountBadge" class="badge rounded-pill bg-primary fs-6">0 Drivers Active</span>
-            </h2>
-            <p class="text-muted small mb-0">
-                Real-time multi-driver dispatch & route tracking for Food and Grocery deliveries.
-            </p>
-        </div>
+            </li>
+        </ul>
+        @if (initialCategory.Equals("Food", StringComparison.OrdinalIgnoreCase))
+        {
+            <a asp-controller="Food" asp-action="Index" class="btn btn-primary btn-sm rounded-pill px-3 fw-semibold shadow-sm text-nowrap">
+                <i class="bi bi-arrow-left me-1"></i>Back to Food Menu
+            </a>
+        }
+        else if (initialCategory.Equals("Grocery", StringComparison.OrdinalIgnoreCase))
+        {
+            <a asp-controller="Products" asp-action="Index" class="btn btn-primary btn-sm rounded-pill px-3 fw-semibold shadow-sm text-nowrap">
+                <i class="bi bi-arrow-left me-1"></i>Back to Groceries
+            </a>
+        }
     </div>
-
-    <!-- Category Filter Tabs -->
-    <ul class="nav nav-pills mb-3 border-bottom pb-2" id="deliveryCategoryTabs">
-        <li class="nav-item">
-            <button class="nav-link @(initialCategory.Equals("All", StringComparison.OrdinalIgnoreCase) ? "active" : "") fw-semibold" data-category="All">
-                <i class="bi bi-grid-fill me-1"></i> All Drivers (<span id="countAll">0</span>)
-            </button>
-        </li>
-        <li class="nav-item">
-            <button class="nav-link @(initialCategory.Equals("Food", StringComparison.OrdinalIgnoreCase) ? "active" : "") fw-semibold text-warning-emphasis" data-category="Food">
-                <i class="bi bi-car-front-fill me-1 text-danger"></i> 🚗 Food Delivery (<span id="countFood">0</span>)
-            </button>
-        </li>
-        <li class="nav-item">
-            <button class="nav-link @(initialCategory.Equals("Grocery", StringComparison.OrdinalIgnoreCase) ? "active" : "") fw-semibold text-success" data-category="Grocery">
-                <i class="bi bi-basket-fill me-1 text-success"></i> 🛒 Grocery Delivery (<span id="countGrocery">0</span>)
-            </button>
-        </li>
-    </ul>
 
     <!-- Main Content Grid -->
     <div class="row g-3">
@@ -124,6 +137,26 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.0/signalr.min.js"></script>
 
 <style>
+    /* Clean, very light pill styling for category filter tabs */
+    #deliveryCategoryTabs .nav-link {
+        color: #475569;
+        background-color: transparent;
+        border: 1px solid transparent;
+        border-radius: 999px;
+        padding: 0.4rem 1rem;
+        transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+    #deliveryCategoryTabs .nav-link:hover {
+        background-color: #f8fafc;
+        border-color: #e2e8f0;
+    }
+    #deliveryCategoryTabs .nav-link.active {
+        background-color: #f1f5f9 !important;
+        color: #0f172a !important;
+        border: 1.5px solid #334155 !important;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+    }
+
     /* Custom Driver Pin Markers with Floating Labels */
     .driver-marker-container {
         position: relative;

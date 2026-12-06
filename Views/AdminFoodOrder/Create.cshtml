@@ -62,6 +62,44 @@
                                 </div>
                             </div>
 
+                            <!-- Ordering Window (Date & Time customers can start ordering) -->
+                            <div class="p-3 mb-3 rounded-3 border bg-light">
+                                <div class="row g-3 align-items-end">
+                                    <div class="col-md-5">
+                                        <label asp-for="OrderingWindowHours" class="form-label fw-bold mb-1">
+                                            <i class="bi bi-hourglass-split text-primary me-1"></i>Ordering Window (Hours Early)
+                                        </label>
+                                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                                            <div class="input-group input-group-sm" style="width: 120px;">
+                                                <input asp-for="OrderingWindowHours" type="number" id="OrderingWindowHours" class="form-control fw-bold text-center" min="1" max="100" />
+                                                <span class="input-group-text">hrs</span>
+                                            </div>
+                                            <div class="btn-group btn-group-sm" role="group" aria-label="Quick hour presets">
+                                                <button type="button" class="btn btn-outline-secondary btn-window-preset" data-hours="24">24h</button>
+                                                <button type="button" class="btn btn-outline-secondary btn-window-preset" data-hours="36">36h</button>
+                                                <button type="button" class="btn btn-outline-secondary btn-window-preset" data-hours="48">48h</button>
+                                                <button type="button" class="btn btn-outline-secondary btn-window-preset" data-hours="72">72h</button>
+                                                <button type="button" class="btn btn-outline-secondary btn-window-preset" data-hours="100">100h</button>
+                                            </div>
+                                        </div>
+                                        <span asp-validation-for="OrderingWindowHours" class="text-danger small"></span>
+                                    </div>
+                                    <div class="col-md-7">
+                                        <label asp-for="OrderingOpensAt" class="form-label fw-bold mb-1">
+                                            <i class="bi bi-calendar-event text-primary me-1"></i>Order Opens On (Date &amp; Time)
+                                        </label>
+                                        <input asp-for="OrderingOpensAt"
+                                               asp-format="{0:yyyy-MM-ddTHH:mm}"
+                                               type="datetime-local"
+                                               id="OrderingOpensAt"
+                                               class="form-control form-control-sm"
+                                               style="max-width: 260px;" />
+                                        <span asp-validation-for="OrderingOpensAt" class="text-danger small"></span>
+                                    </div>
+                                </div>
+                                <div id="orderingWindowPreview" class="small text-muted mt-2"></div>
+                            </div>
+
                             <!-- Uptown Delivery Locations (above lunch menu row) -->
                             <div id="uptownLocationsSection" class="mb-2" style="display: @(Model.IsUptownDeliveryAvailable ? "block" : "none");">
                                 <label class="form-label fw-bold text-muted mb-1" style="font-size: 0.8rem;">Uptown Delivery Locations:</label>
@@ -141,7 +179,8 @@
                                 <thead class="table-light">
                                     <tr>
                                         <th>Beverage Name (Max 500 characters)</th>
-                                        <th style="width: 200px;">Price</th>
+                                        <th>Description (Optional)</th>
+                                        <th style="width: 170px;">Price</th>
                                         <th style="width: 70px;" class="text-center">Action</th>
                                     </tr>
                                 </thead>
@@ -152,6 +191,10 @@
                                             <td>
                                                 <input asp-for="BeverageItems[i].Name" class="form-control" maxlength="500" placeholder="Enter beverage name" />
                                                 <span asp-validation-for="BeverageItems[i].Name" class="text-danger d-block mt-1"></span>
+                                            </td>
+                                            <td>
+                                                <input asp-for="BeverageItems[i].Description" class="form-control" maxlength="1000" placeholder="Optional description (e.g. 16 oz, chilled)" />
+                                                <span asp-validation-for="BeverageItems[i].Description" class="text-danger d-block mt-1"></span>
                                             </td>
                                             <td>
                                                 <div class="input-group">
@@ -187,7 +230,8 @@
                                 <thead class="table-light">
                                     <tr>
                                         <th>Item Name (Max 500 characters)</th>
-                                        <th style="width: 200px;">Price</th>
+                                        <th>Description (Optional)</th>
+                                        <th style="width: 170px;">Price</th>
                                         <th style="width: 70px;" class="text-center">Action</th>
                                     </tr>
                                 </thead>
@@ -198,6 +242,10 @@
                                             <td>
                                                 <input asp-for="AlaCarteItems[i].Name" class="form-control" maxlength="500" placeholder="Enter item name" />
                                                 <span asp-validation-for="AlaCarteItems[i].Name" class="text-danger d-block mt-1"></span>
+                                            </td>
+                                            <td>
+                                                <input asp-for="AlaCarteItems[i].Description" class="form-control" maxlength="1000" placeholder="Optional description (e.g. portion size, spice level)" />
+                                                <span asp-validation-for="AlaCarteItems[i].Description" class="text-danger d-block mt-1"></span>
                                             </td>
                                             <td>
                                                 <div class="input-group">
@@ -437,5 +485,6 @@
             updateAlaCarteState();
         });
     </script>
+    <script src="~/js/AdminFoodOrder/OrderWindow.js" asp-append-version="true"></script>
     @{await Html.RenderPartialAsync("_ValidationScriptsPartial");}
 }
