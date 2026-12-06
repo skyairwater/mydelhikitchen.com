@@ -311,5 +311,139 @@ namespace EcommerceStore.Controllers
 
             return View(customerOrder);
         }
+
+        [HttpGet("Reviews")]
+        public async Task<IActionResult> GetReviews([FromQuery] int? adminFoodOrderId = null)
+        {
+            var query = _context.FoodReviews
+                .AsNoTracking()
+                .Include(r => r.AdminFoodOrder)
+                .Where(r => r.IsVisible);
+
+            var allReviews = await query
+                .OrderByDescending(r => r.CreatedAt)
+                .Take(100)
+                .Select(r => new
+                {
+                    r.Id,
+                    r.AdminFoodOrderId,
+                    DeliveryDate = r.AdminFoodOrder != null ? r.AdminFoodOrder.DeliveryDate : (DateTime?)null,
+                    r.CustomerEmail,
+                    r.Rating,
+                    r.ReviewText,
+                    r.CreatedAt
+                })
+                .ToListAsync();
+
+            var count = allReviews.Count;
+            var averageRating = count > 0 ? Math.Round(allReviews.Average(r => r.Rating), 1) : 0.0;
+
+            var items = allReviews.Select(r => new
+            {
+                id = r.Id,
+                adminFoodOrderId = r.AdminFoodOrderId,
+                menuDate = r.DeliveryDate.HasValue ? r.DeliveryDate.Value.ToString("MMM dd, yyyy") : null,
+                maskedEmail = MaskEmail(r.CustomerEmail),
+                rating = r.Rating,
+                reviewText = r.ReviewText,
+                createdAt = r.CreatedAt.ToString("MMM dd, yyyy")
+            });
+
+            return Json(new
+            {
+                count,
+                averageRating,
+                reviews = items
+            });
+        }
+
+        [HttpPost("Reviews")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> PostReview([FromBody] CreateFoodReviewRequest request)
+        {
+            if (request == null)
+            {
+                return BadRequest(new { error = "Invalid review submission." });
+            }
+
+            request.CustomerEmail = (request.CustomerEmail ?? string.Empty).Trim();
+            request.ReviewText = (request.ReviewText ?? string.Empty).Trim();
+
+            if (!ModelState.IsValid)
+            {
+                var firstError = ModelState.Values
+                    .SelectMany(v => v.Errors)
+                    .Select(e => e.ErrorMessage)
+                    .FirstOrDefault() ?? "Please check your review details.";
+                return BadRequest(new { error = firstError });
+            }
+
+            if (ContainsUnsafeMarkup(request.ReviewText))
+            {
+                return BadRequest(new { error = "HTML tags, scripts, or code snippets are not allowed in reviews." });
+            }
+
+            int? validOrderId = null;
+            if (request.AdminFoodOrderId.HasValue)
+            {
+                var exists = await _context.AdminFoodOrders
+                    .AsNoTracking()
+                    .AnyAsync(o => o.Id == request.AdminFoodOrderId.Value);
+                if (exists) validOrderId = request.AdminFoodOrderId.Value;
+            }
+
+            var review = new FoodReview
+            {
+                AdminFoodOrderId = validOrderId,
+                CustomerEmail = request.CustomerEmail,
+                Rating = Math.Clamp(request.Rating, 1, 5),
+                ReviewText = request.ReviewText,
+                CreatedAt = DateTime.UtcNow,
+                IsVisible = true
+            };
+
+            _context.FoodReviews.Add(review);
+            await _context.SaveChangesAsync();
+
+            return Json(new
+            {
+                success = true,
+                review = new
+                {
+                    id = review.Id,
+                    maskedEmail = MaskEmail(review.CustomerEmail),
+                    rating = review.Rating,
+                    reviewText = review.ReviewText,
+                    createdAt = review.CreatedAt.ToString("MMM dd, yyyy")
+                }
+            });
+        }
+
+        private static string MaskEmail(string email)
+        {
+            if (string.IsNullOrWhiteSpace(email)) return "***";
+            var atIndex = email.IndexOf('@');
+            if (atIndex <= 0) return "***";
+
+            var localPart = email.Substring(0, atIndex);
+            var domain = email.Substring(atIndex); // includes '@'
+            var visibleCount = Math.Min(2, localPart.Length);
+            var prefix = localPart.Substring(0, visibleCount);
+            return $"{prefix}*****{domain}";
+        }
+
+        private static bool ContainsUnsafeMarkup(string input)
+        {
+            if (string.IsNullOrEmpty(input)) return false;
+            if (input.Contains('<') || input.Contains('>')) return true;
+            if (System.Text.RegularExpressions.Regex.IsMatch(
+                input,
+                @"(javascript\s*:|vbscript\s*:|data\s*:\s*text/html|on\w+\s*=)",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+            {
+                return true;
+            }
+            return false;
+        }
     }
 }

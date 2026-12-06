@@ -198,8 +198,10 @@
 
         document.addEventListener('keydown', function (e) {
             if (e.key === 'Escape' && isFlipped) {
-                // Do not flip back if the Leaflet map modal is currently open
+                // Do not flip back if a modal is currently open
+                const reviewsModalEl = document.getElementById('foodReviewsModal');
                 if (mapModalEl && mapModalEl.classList.contains('show')) return;
+                if (reviewsModalEl && reviewsModalEl.classList.contains('show')) return;
                 closeDetails(true);
             }
         });

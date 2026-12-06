@@ -18,4 +18,5 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<AppDynamicMessage> AppDynamicMessages { get; set; }
     public DbSet<DeliveryLocation> DeliveryLocations { get; set; }
     public DbSet<TrackingBannerMessage> TrackingBannerMessages { get; set; }
+    public DbSet<FoodReview> FoodReviews { get; set; }
 }

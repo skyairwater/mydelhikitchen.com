@@ -114,6 +114,33 @@
         scroll-margin-top: 84px;
         min-height: calc(100vh - 110px);
     }
+
+    /* Star Rating Selector in Reviews Modal */
+    .review-star-btn {
+        background: none;
+        border: none;
+        padding: 0 2px;
+        font-size: 1.75rem;
+        color: #cbd5e1;
+        cursor: pointer;
+        line-height: 1;
+        transition: color 0.12s ease, transform 0.12s ease;
+    }
+
+    .review-star-btn:hover,
+    .review-star-btn.is-active {
+        color: #f59e0b;
+    }
+
+    .review-star-btn:hover {
+        transform: scale(1.12);
+    }
+
+    .review-giveaway-banner {
+        background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 55%, #ffedd5 100%);
+        border: 1.5px solid #f59e0b;
+        color: #78350f;
+    }
 </style>
 
 <div class="container mt-4 mb-5 pb-4">
@@ -139,9 +166,14 @@
                 <strong class="text-dark">Live Food Delivery Tracking:</strong> Once our driver starts delivery, you will be able to see their live location on the map.
             </span>
         </div>
-        <a href="/tracking/food" class="btn btn-outline-primary btn-sm rounded-pill px-3 fw-semibold text-nowrap flex-shrink-0">
-            <i class="bi bi-map me-1"></i>Track Live Delivery
-        </a>
+        <div class="d-flex align-items-center gap-2 flex-shrink-0">
+            <button type="button" class="btn btn-warning btn-sm rounded-pill px-3 fw-semibold text-nowrap btn-open-food-reviews">
+                <i class="bi bi-star-fill me-1"></i>Reviews <span class="badge bg-dark text-white rounded-pill ms-1 review-count-badge d-none">0</span>
+            </button>
+            <a href="/tracking/food" class="btn btn-outline-primary btn-sm rounded-pill px-3 fw-semibold text-nowrap">
+                <i class="bi bi-map me-1"></i>Track Live Delivery
+            </a>
+        </div>
     </div>
 
     <partial name="_RandomMessageBanner" />
@@ -163,6 +195,9 @@
                             <div class="d-flex align-items-center gap-2 gap-md-3 flex-wrap">
                                 <button type="button" id="btnFlipBackToCalendar" class="btn btn-primary btn-sm rounded-pill px-3 fw-semibold shadow-sm">
                                     <i class="bi bi-calendar3 me-1"></i> Back to Calendar
+                                </button>
+                                <button type="button" class="btn btn-warning btn-sm rounded-pill px-3 fw-semibold shadow-sm text-nowrap btn-open-food-reviews">
+                                    <i class="bi bi-star-fill me-1"></i>Reviews
                                 </button>
                                 <h4 id="foodDetailDateTitle" class="mb-0 fw-bold">Menu Details</h4>
                             </div>
@@ -202,6 +237,91 @@
     </div>
 </div>
 
+<!-- Customer Food Reviews Modal (outside 3D flip scene) -->
+<div class="modal fade" id="foodReviewsModal" tabindex="-1" aria-labelledby="foodReviewsModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
+        <div class="modal-content shadow-lg border-0 rounded-4 overflow-hidden">
+            <div class="modal-header bg-primary text-white py-3 px-4 border-0">
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <h5 class="modal-title fw-bold mb-0" id="foodReviewsModalTitle">
+                        <i class="bi bi-star-fill text-warning me-2"></i>Customer Food Reviews
+                    </h5>
+                    <span id="reviewsSummaryBadge" class="badge bg-white text-dark rounded-pill px-3 py-1 fw-semibold d-none"></span>
+                </div>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-3 p-md-4">
+                <!-- Monthly Free Lunch Giveaway Banner -->
+                <div class="review-giveaway-banner rounded-4 p-3 mb-3 shadow-sm d-flex align-items-center gap-3">
+                    <div class="fs-2 flex-shrink-0" aria-hidden="true">🎉</div>
+                    <div>
+                        <div class="fw-bold fs-6 mb-1">Win a FREE Lunch Meal Every Month! 🍛✨</div>
+                        <div class="small mb-0">
+                            Share your honest feedback below and automatically enter for a chance to enjoy a complimentary lunch on us! 🎁😋
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Write a Review Form -->
+                <div class="card border rounded-4 p-3 mb-4 bg-light">
+                    <h6 class="fw-bold mb-3"><i class="bi bi-pencil-square text-primary me-1"></i>Write a Review</h6>
+                    <form id="foodReviewForm" novalidate>
+                        @Html.AntiForgeryToken()
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold small mb-1 d-block">Your Rating</label>
+                            <div id="reviewStarGroup" class="d-inline-flex align-items-center" role="radiogroup" aria-label="Star rating">
+                                @for (int s = 1; s <= 5; s++)
+                                {
+                                    <button type="button" class="review-star-btn" data-rating="@s" aria-label="@s @(s == 1 ? "star" : "stars")">
+                                        <i class="bi bi-star-fill"></i>
+                                    </button>
+                                }
+                                <span id="reviewRatingLabel" class="small text-muted ms-2">Select stars</span>
+                            </div>
+                            <input type="hidden" id="reviewRatingValue" value="0" />
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="reviewCustomerEmail" class="form-label fw-semibold small mb-1">Email Address</label>
+                            <input type="email" id="reviewCustomerEmail" class="form-control form-control-sm" maxlength="256" required placeholder="name@example.com" autocomplete="email" />
+                            <div class="form-text small">
+                                <i class="bi bi-shield-lock me-1"></i>Your email will be displayed with only the first 2 characters and domain visible (e.g. <strong>sk*****@@gmail.com</strong>).
+                            </div>
+                        </div>
+
+                        <div class="mb-3">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <label for="reviewTextInput" class="form-label fw-semibold small mb-0">Your Review</label>
+                                <span id="reviewCharCount" class="small text-muted">0 / 1000</span>
+                            </div>
+                            <textarea id="reviewTextInput" class="form-control form-control-sm" rows="3" maxlength="1000" required placeholder="Share your experience with the food..."></textarea>
+                        </div>
+
+                        <div id="reviewFormFeedback" class="alert py-2 px-3 small d-none mb-3" role="alert"></div>
+
+                        <div class="d-flex justify-content-end">
+                            <button type="submit" id="btnSubmitFoodReview" class="btn btn-primary btn-sm rounded-pill px-4 fw-semibold">
+                                <i class="bi bi-send me-1"></i>Submit Review
+                            </button>
+                        </div>
+                    </form>
+                </div>
+
+                <!-- Reviews List -->
+                <div class="d-flex align-items-center justify-content-between mb-2">
+                    <h6 class="fw-bold mb-0"><i class="bi bi-chat-dots text-primary me-1"></i>Recent Reviews</h6>
+                </div>
+                <div id="foodReviewsList">
+                    <div class="text-center text-muted py-4 small">Loading reviews...</div>
+                </div>
+            </div>
+            <div class="modal-footer py-2 px-3 border-0 bg-light">
+                <button type="button" class="btn btn-secondary rounded-pill px-4 btn-sm" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 @section Scripts {
     <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.0/signalr.min.js"></script>
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
@@ -209,4 +329,5 @@
     <script src="~/lib/fullcalendar/fullcalendar.global.js" asp-append-version="true"></script>
     <script src="~/lib/fullcalendar/bootstrap5/bootstrap5.global.js" asp-append-version="true"></script>
     <script src="~/js/Food/Index.js" asp-append-version="true"></script>
+    <script src="~/js/Food/Reviews.js" asp-append-version="true"></script>
 }

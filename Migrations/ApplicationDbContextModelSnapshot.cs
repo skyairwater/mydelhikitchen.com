@@ -348,6 +348,43 @@ namespace EcommerceStore.Migrations
                     b.ToTable("DeliveryLocations");
                 });
 
+            modelBuilder.Entity("EcommerceStore.Models.FoodReview", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("AdminFoodOrderId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CustomerEmail")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<bool>("IsVisible")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("Rating")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ReviewText")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AdminFoodOrderId");
+
+                    b.ToTable("FoodReviews");
+                });
+
             modelBuilder.Entity("EcommerceStore.Models.MaintenanceMode", b =>
                 {
                     b.Property<int>("Id")
@@ -672,6 +709,15 @@ namespace EcommerceStore.Migrations
                         .IsRequired();
 
                     b.Navigation("CustomerFoodOrder");
+                });
+
+            modelBuilder.Entity("EcommerceStore.Models.FoodReview", b =>
+                {
+                    b.HasOne("EcommerceStore.Models.AdminFoodOrder", "AdminFoodOrder")
+                        .WithMany()
+                        .HasForeignKey("AdminFoodOrderId");
+
+                    b.Navigation("AdminFoodOrder");
                 });
 
             modelBuilder.Entity("EcommerceStore.Models.OrderItem", b =>
