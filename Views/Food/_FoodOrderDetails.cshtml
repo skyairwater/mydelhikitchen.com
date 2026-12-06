@@ -10,13 +10,19 @@
     int? remainingOrders = ViewBag.RemainingOrders != null ? (int)ViewBag.RemainingOrders : (int?)null;
     bool isSoldOut = remainingOrders.HasValue && remainingOrders.Value <= 0;
 
+    TimeZoneInfo charlotteTz;
+    try { charlotteTz = TimeZoneInfo.FindSystemTimeZoneById("America/New_York"); }
+    catch { try { charlotteTz = TimeZoneInfo.FindSystemTimeZoneById("Eastern Standard Time"); } catch { charlotteTz = TimeZoneInfo.Local; } }
+    DateTime todayCharlotte = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, charlotteTz).Date;
+    bool isPastDate = Model.DeliveryDate.Date < todayCharlotte;
+
     int windowHours = Model.OrderingWindowHours > 0 ? Model.OrderingWindowHours : 24;
     DateTime opensAtUtc = Model.OrderingOpensAt
         ?? DateTime.SpecifyKind(Model.DeliveryDate.Date, DateTimeKind.Local).AddHours(-windowHours).ToUniversalTime();
-    DateTime opensAtLocal = opensAtUtc.ToLocalTime();
-    bool isNotOpenYet = !Model.IsCancelled && DateTime.UtcNow < opensAtUtc;
+    DateTime opensAtLocal = TimeZoneInfo.ConvertTimeFromUtc(opensAtUtc, charlotteTz);
+    bool isNotOpenYet = !Model.IsCancelled && !isPastDate && DateTime.UtcNow < opensAtUtc;
 
-    bool canOrder = !Model.IsCancelled && !isSoldOut && !isNotOpenYet;
+    bool canOrder = !Model.IsCancelled && !isPastDate && !isSoldOut && !isNotOpenYet;
 }
 
 <div class="food-order-details-root"
@@ -28,7 +34,7 @@
 
     <!-- Status Badges Template (moved into card header by Index.js) -->
     <template class="food-status-badges-template">
-        @if (Model.IsCancelled)
+        @if (Model.IsCancelled || isPastDate)
         {
             <span class="badge bg-secondary rounded-pill px-3 py-2">Closed / Past Order</span>
         }
@@ -323,7 +329,7 @@
                     }
 
                     <div class="mt-2 text-start">
-                        @if (Model.IsCancelled)
+                        @if (Model.IsCancelled || isPastDate)
                         {
                             <div class="alert alert-secondary fw-bold text-center mt-2 p-2 rounded-pill shadow-sm small">
                                 <i class="bi bi-lock-fill me-2"></i> ORDERING CLOSED

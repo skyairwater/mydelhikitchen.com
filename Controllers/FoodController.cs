@@ -185,12 +185,23 @@ namespace EcommerceStore.Controllers
                     return RedirectToAction(nameof(Index));
                 }
 
+                TimeZoneInfo charlotteTz;
+                try { charlotteTz = TimeZoneInfo.FindSystemTimeZoneById("America/New_York"); }
+                catch { try { charlotteTz = TimeZoneInfo.FindSystemTimeZoneById("Eastern Standard Time"); } catch { charlotteTz = TimeZoneInfo.Local; } }
+                var todayCharlotte = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, charlotteTz).Date;
+                if (adminOrder.DeliveryDate.Date < todayCharlotte)
+                {
+                    TempData["Error"] = "Ordering is closed because the delivery date has already passed.";
+                    return RedirectToAction(nameof(Index));
+                }
+
                 var windowHours = adminOrder.OrderingWindowHours > 0 ? adminOrder.OrderingWindowHours : 24;
                 var opensAtUtc = adminOrder.OrderingOpensAt
                     ?? DateTime.SpecifyKind(adminOrder.DeliveryDate.Date, DateTimeKind.Local).AddHours(-windowHours).ToUniversalTime();
                 if (DateTime.UtcNow < opensAtUtc)
                 {
-                    TempData["Error"] = $"Ordering for this menu opens on {opensAtUtc.ToLocalTime():MMMM dd, yyyy 'at' h:mm tt}.";
+                    var opensAtCharlotte = TimeZoneInfo.ConvertTimeFromUtc(opensAtUtc, charlotteTz);
+                    TempData["Error"] = $"Ordering for this menu opens on {opensAtCharlotte:MMMM dd, yyyy 'at' h:mm tt}.";
                     return RedirectToAction(nameof(Index));
                 }
 
