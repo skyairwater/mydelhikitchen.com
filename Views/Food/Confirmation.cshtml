@@ -133,37 +133,15 @@
     </div>
 </div>
 
+<!-- Values consumed by ~/js/Food/Confirmation.js -->
+<div id="confirmationData" hidden data-customer-email="@Model.CustomerEmail" data-customer-phone="@Model.PhoneNumber"></div>
+
 @section Scripts {
-    <script>
-        if (typeof localStorage !== 'undefined') {
-            localStorage.setItem('customer_email', '@Model.CustomerEmail');
-            localStorage.setItem('customer_phone', '@Model.PhoneNumber');
-        }
-    </script>
     @if (ViewBag.PickupLocation != null)
     {
         <!-- Leaflet CSS & JS -->
         <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
         <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-        <script>
-            document.addEventListener('DOMContentLoaded', function () {
-                const mapElem = document.getElementById('confirmationPickupMap');
-                if (mapElem) {
-                    const lat = parseFloat(mapElem.getAttribute('data-lat')) || 35.2271;
-                    const lng = parseFloat(mapElem.getAttribute('data-lng')) || -80.8431;
-                    const name = mapElem.getAttribute('data-name') || 'Pickup Spot';
-                    const desc = mapElem.getAttribute('data-desc') || '';
-
-                    const map = L.map('confirmationPickupMap').setView([lat, lng], 16);
-                    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-                        attribution: '&copy; OpenStreetMap contributors'
-                    }).addTo(map);
-
-                    L.marker([lat, lng]).addTo(map)
-                        .bindPopup(`<strong>${name}</strong><br/>${desc}`)
-                        .openPopup();
-                }
-            });
-        </script>
     }
+    <script src="~/js/Food/Confirmation.js" asp-append-version="true"></script>
 }
